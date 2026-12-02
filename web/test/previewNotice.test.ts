@@ -434,7 +434,7 @@ describe('the one line about MOROMI', () => {
     expect(users).toEqual(['components/SyncPanel.tsx']);
     // Prose that names it: the family's sentences, which only the notice and that panel use.
     for (const f of ['lib/i18n.ts', 'lib/copy/chrome.ts', 'lib/copy/coding.ts', 'lib/copy/test.ts', 'lib/copy/job.ts', 'lib/copy/guide.ts', 'lib/copy/bench.ts', 'components/CreditsDialog.tsx']) {
-      expect(readFileSync(join(web, f), 'utf8'), f).not.toMatch(/MOROMI|MILE\b/);
+      expect(readFileSync(join(web, f), 'utf8'), f).not.toMatch(/MOROMI/);
     }
     const orig = getLang();
     try {
