@@ -5,11 +5,11 @@
  *
  * tsunagi-m-release section 11.
  *
- *   caution    WORKS    this is NOT a release (the owners' build; app-variant=preview)
+ *   caution    ACW      this is NOT a release (AGENTS Co-WORKS, open to everyone; app-variant=preview)
  *   secondary  STAGING  this IS the release, one step away
  *
  * The word is the build's app-label (brand-label.mjs), not the variant spelled in capitals: the
- * preview has been called WORKS since 2026-09-25 while its variant stays `preview`.
+ * preview has been called ACW since 2026-12-02; its variant stays `preview`.
  *
  * In production it renders nothing at all - a release carries no variant, so
  * there is no badge to draw.

@@ -7,7 +7,7 @@
  * picks between them for address 0x80, D_0080.grp. What is committed is the wire: control bytes,
  * where each argument sits, the scaling, which bits of a lamp byte exist. What is NOT committed is
  * what the SGBDs say things MEAN - their job names, lamp names, input names and fault texts. Those
- * arrive at run time behind the owner gate (lib/refdata); until they do, a lamp is `B2.b5` and a
+ * arrive at run time for a signed-in owner (lib/refdata); until they do, a lamp is `B2.b5` and a
  * fault is its code. The names in this file are this tool's own, in English.
  *
  * NOT YET MEASURED ON A CLUSTER. Every shape here is read out of BMW's own tester logic, which is

@@ -9,10 +9,10 @@
  *      SYNC request answers 5xx - and REFDATA bound to a bucket that exists on the account:
  *      a binding to a bucket nobody created deploys with "Success" and then fails every
  *      /api/ref request, which CODING reads its definitions from.
- *   2. The gate is there. This used to REFUSE a functions/ directory, because the preview was a
- *      static export with no API. It is the opposite now: the whole origin is behind the owner gate
- *      (functions/_middleware.ts), and a preview without it would hand an unreleased EEPROM writer
- *      to anyone with the URL. `npm run gate:verify` proves the gate is tsunagi-m3's canonical copy.
+ *   2. The gate is there. Without functions/_middleware.ts nobody has an owner, and the reference
+ *      data behind /api/ref has nothing in front of it. `npm run gate:verify` proves the gate is
+ *      tsunagi-m3's canonical copy. Open or closed is `GATE_MODE` in wrangler.jsonc: this says which
+ *      out loud and leaves it alone.
  *   3. Nothing unpublishable is tracked (scripts/check-public-tree.mjs at the repository root).
  *   4. The tree is clean (scripts/tree-state.mjs - untracked files count; CLAUDE.md and .claude/
  *      are notes no build reads), and nothing gitignored sits under public/ or functions/: git does
@@ -108,10 +108,10 @@ ok(`project ${project}, RUNS_DB bound, REFDATA -> ${refBucket} exists`);
 
 /* ---- 2. the gate ----------------------------------------------------------------------------- */
 if (!existsSync(join(WEB, 'functions', '_middleware.ts'))) {
-  refuse('functions/_middleware.ts is missing. Without the owner gate the preview is open to anyone with the URL.');
+  refuse('functions/_middleware.ts is missing. Without the gate there are no owners, and nothing keeps the reference data to them.');
 }
 if (!run('npm', ['run', 'gate:verify'])) refuse('npm run gate:verify failed: the gate is not the canonical one, or not wired.');
-ok('owner gate present and canonical');
+ok(`owner gate present and canonical, ${config.vars?.GATE_MODE === 'open' ? 'open to everyone (GATE_MODE=open)' : 'closed'}`);
 
 /* ---- 3. nothing unpublishable tracked --------------------------------------------------------- */
 if (!run('node', ['scripts/check-public-tree.mjs'], ROOT)) refuse('scripts/check-public-tree.mjs found something that must not be public.');

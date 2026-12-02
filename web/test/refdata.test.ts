@@ -115,7 +115,7 @@ describe('getting it into the app', () => {
   it('says served, with the sha256 of what it read', async () => {
     const body = JSON.stringify(coding());
     const f = vi.fn(async () => new Response(body, { status: 200 }));
-    const r = await loadRefData('kombi-coding', { fetch: f as unknown as typeof fetch, preview: true });
+    const r = await loadRefData('kombi-coding', { fetch: f as unknown as typeof fetch, preview: true, gate: async () => 'active' });
     expect(f).toHaveBeenCalledWith('/api/ref/kombi-coding', { credentials: 'same-origin', cache: 'no-store' });
     expect(r.ok).toBe(true);
     if (r.ok) {
@@ -126,10 +126,26 @@ describe('getting it into the app', () => {
     }
   });
 
+  it('asks the gate first, and makes no request for anyone who is not a signed-in owner', async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify(coding()), { status: 200 }));
+    const ask = (gate: 'active' | 'expired' | 'unknown' | 'notice', local = false) =>
+      loadRefData('kombi-coding', { fetch: f as unknown as typeof fetch, preview: true, gate: async () => gate, local });
+    expect(await ask('expired')).toEqual({ ok: false, reason: 'unauthorized' });
+    expect(await ask('expired', true)).toEqual({ ok: false, reason: 'unauthorized' });
+    expect(await ask('notice', true)).toEqual({ ok: false, reason: 'unreachable' });
+    expect(await ask('unknown')).toEqual({ ok: false, reason: 'unreachable' });
+    expect(f).not.toHaveBeenCalled();
+    // This PC's own server (serve-out) has no gate to ask.
+    expect((await ask('unknown', true)).ok).toBe(true);
+    expect((await ask('active')).ok).toBe(true);
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
   it('tells absent, signed out, unreachable and invalid apart', async () => {
     const at = (res: Response | Error) =>
       loadRefData('kombi-names', {
         preview: true,
+        gate: async () => 'active',
         fetch: (async () => {
           if (res instanceof Error) throw res;
           return res;

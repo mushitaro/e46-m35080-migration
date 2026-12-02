@@ -1,6 +1,6 @@
 /**
  * The names TEST puts beside a bit - a lamp, an output, an input - from the reference data
- * (kombi-names.json, served behind the owner gate or opened from disk; never in this build).
+ * (kombi-names.json, served to a signed-in owner or opened from disk; never in this build).
  *
  * The position is always shown and always comes first: `B2.b5` is what was sent and what the
  * report records, whatever the name says. Without the data, or for a bit it does not name, the

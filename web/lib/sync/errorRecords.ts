@@ -10,9 +10,11 @@
  *   - it is called from the two sinks every failure already passes through, `fail()` and
  *     `refuse()` in lib/hooks/useM35080Link.ts, so a failed CONNECT (no image, no bridge) is
  *     recorded too - with what was being attempted and nothing else;
- *   - a record that cannot be sent (offline, the session expired, the server down) goes into a small
+ *   - a record that cannot be sent (offline, the session lapsed, the server down) goes into a small
  *     outbox in IndexedDB and is sent after the next send that succeeds - only while the gate says
- *     the session is active, and only to the account it was queued under (owner-sync.ts `outbox`).
+ *     the session is active, and only to the account it was queued under (owner-sync.ts `outbox`);
+ *   - on a device nobody ever signed in on, it is not kept for sending at all. The build is open to
+ *     everyone, and what happened before a sign-in is never sent after one (the privacy policy).
  *
  * Each record carries what the link was doing, the error and its kind, the PRACTICE flag (a list
  * mixing a simulated chip with real ones is worse than none), the short VIN and odometer of the
@@ -22,14 +24,13 @@
  * Preview only: `canSync()` is false in production and under `next dev`, and then this does
  * nothing at all - no request, no IndexedDB.
  *
- * And not before the owner has confirmed the first-run notice (lib/sync/previewNotice.ts). Until
- * then `send` answers "not sent" without a request, so a failure waits in the outbox exactly as it
- * would without a connection, and the outbox is not flushed - not even asked whether the session
- * is active.
+ * And nothing goes without a sign-in: `ownerApi()` makes no request until the first-run dialog is
+ * answered (lib/sync/previewNotice.ts) and the gate says this browser is signed in.
  */
-import { api, gzipB64, outbox } from './owner-sync';
-import { appBuild, canSync, maySend } from './cloud';
-import { noticeAcknowledged } from './previewNotice';
+import { gzipB64, outbox } from './owner-sync';
+import { ownerApi, signedInBefore } from './ownerApi';
+import { appBuild, canSync } from './cloud';
+import { syncAllowed } from './previewNotice';
 import { decodeOdometer } from '@/lib/domain/odometer';
 import { hashImage, secureOf } from '@/lib/domain/image';
 import { recordVin } from '@/lib/domain/vin';
@@ -57,9 +58,7 @@ export interface LinkFailure {
  * signed in" keep it waiting.
  */
 async function send(body: unknown): Promise<boolean> {
-  // Before the notice is confirmed nothing goes: "not sent", so it waits in the outbox.
-  if (!noticeAcknowledged()) return false;
-  const r = await api('/api/diagnostics', { method: 'POST', body });
+  const r = await ownerApi('/api/diagnostics', { method: 'POST', body });
   if (r.ok) return true;
   return r.status === 400 || r.status === 409 || r.status === 413;
 }
@@ -105,7 +104,8 @@ export function reportLinkFailure(f: LinkFailure): void {
     try {
       const body = await diagnosticBody(f);
       if (await send(body)) await box.flush(send);
-      else await box.add(body);
+      // Kept only where there is an account it could later go to.
+      else if (signedInBefore()) await box.add(body);
     } catch {
       // Nowhere to put it. The operation already failed; this must not add a second failure.
     }
@@ -114,7 +114,7 @@ export function reportLinkFailure(f: LinkFailure): void {
 
 /** Send whatever is waiting - after a SYNC went through, say. Never throws. */
 export async function flushErrorRecords(): Promise<number> {
-  if (!maySend()) return 0;
+  if (!syncAllowed()) return 0;
   return box.flush(send);
 }
 

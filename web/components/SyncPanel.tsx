@@ -1,13 +1,14 @@
 'use client';
 
 /**
- * RECORDS › SYNC - the preview build's account copy of this device's records, and the error
- * records the app sent by itself.
+ * RECORDS › SYNC - the ACW build's account copy of this device's records, and the error records the
+ * app sent by itself.
  *
- * Drawn only in the preview (page.tsx gates it on the variant, and every call below checks
- * `maySend()` again), beside the RECORDS table it extends. Production draws none of it and makes no
- * request, and neither does the preview until its owner has confirmed the first-run notice
- * (components/PreviewNotice.tsx): no account read, no outbox flush, no SYNC.
+ * Drawn only in the ACW build (page.tsx gates it on the variant), beside the RECORDS table it
+ * extends. Production draws none of it and makes no request. Nor does the ACW build for anyone who
+ * is not signed in: it is open to everyone, the gate is asked first, and nothing but that question
+ * leaves the device until it says `active` (lib/sync/ownerApi.ts). Before the first-run dialog is
+ * answered not even the question does.
  *
  *   SYNC     sends every record on this device the account does not have yet. Records never change,
  *            so "has it" is a question of the id; a second SYNC sends nothing.
@@ -15,11 +16,15 @@
  *            (lib/sync/recordImport.ts), so it is the same record in both places.
  *   DELETE   removes the account copy only, after saying so; the device keeps its own.
  *
- * "Sign in again" is offered only when it can cost nothing but a page load: the session has
- * actually expired (not merely "unknown" - m3 unreachable), the device is online, the bridge is
- * disconnected and nothing here is running. It is a same-tab navigation through m3, so an open
- * serial link would be dropped by it; changes to a file on REWRITE that SAVE EDITED has not saved
- * are confirmed first.
+ * Not signed in, it is none of those: it says what a sign-in adds, with the one line about MOROMI
+ * and the link to MESH - the only place in the app that has either (MESH's plan section 2.1) - and
+ * SIGN IN. Whether that is "has lapsed" or "never was" is this device's own memory
+ * (`signedInBefore`).
+ *
+ * SIGN IN is offered only when it can cost nothing but a page load: the gate said `expired` (not
+ * merely "unknown" - m3 unreachable), the device is online, the bridge is disconnected and nothing
+ * here is running. It is a same-tab navigation through m3, so an open serial link would be dropped
+ * by it; changes to a file on REWRITE that SAVE EDITED has not saved are confirmed first.
  */
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -33,15 +38,16 @@ import {
   fetchCloudRecord,
   listCloudRecords,
   listDiagnostics,
-  maySend,
   sendRecord,
   type CloudDiagnosticRow,
   type CloudRecordRow,
 } from '@/lib/sync/cloud';
 import { flushErrorRecords, waitingErrorRecords } from '@/lib/sync/errorRecords';
 import { gateStatus, reauthHref, type GateState } from '@/lib/sync/owner-sync';
+import { signedInBefore } from '@/lib/sync/ownerApi';
+import { syncAllowed } from '@/lib/sync/previewNotice';
 import { importRecord } from '@/lib/sync/recordImport';
-import { SYNC_WORDS, syncCopy } from '@/lib/copy/sync';
+import { SYNC_WORDS, acwSentences, meshUrl, syncCopy } from '@/lib/copy/sync';
 import { usePreviewNoticeOpen } from '@/components/PreviewNotice';
 
 type Notice = { text: string; tone: 'info' | 'ok' | 'warn' | 'error' };
@@ -67,16 +73,17 @@ const TONE: Record<Notice['tone'], string> = {
 
 const when = (ms: number) => new Date(ms).toLocaleString();
 
-/** The account's side, read in one go. Records waiting in the outbox go when the gate says active. */
+/**
+ * The account's side, read in one go - once the gate says there is one. Not signed in, the gate's
+ * answer is all that is asked. Records waiting in the outbox go when it says active.
+ */
 async function readAccount() {
-  const [s, d, gate, n] = await Promise.all([listCloudRecords(), listDiagnostics(), gateStatus(), waitingErrorRecords()]);
-  let waiting = n;
-  if (gate.state === 'active' && n > 0) {
-    await flushErrorRecords();
-    waiting = await waitingErrorRecords();
-  }
+  const gate = await gateStatus();
+  if (gate.state !== 'active') return { gate, waiting: await waitingErrorRecords(), cloud: null, diagnostics: null };
+  if ((await waitingErrorRecords()) > 0) await flushErrorRecords();
+  const [s, d, waiting] = await Promise.all([listCloudRecords(), listDiagnostics(), waitingErrorRecords()]);
   return {
-    gate,
+    gate: s.expired || d.expired ? { ...gate, state: 'expired' as const } : gate,
     waiting,
     cloud: s.ok && s.data ? s.data.sessions : null,
     diagnostics: d.ok && d.data ? d.data.diagnostics : null,
@@ -110,7 +117,7 @@ export function SyncPanel({
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const refresh = useCallback(async () => {
-    if (!maySend()) return;
+    if (!syncAllowed()) return;
     const snap = await readAccount();
     setGate(snap.gate);
     setWaiting(snap.waiting);
@@ -118,8 +125,8 @@ export function SyncPanel({
     setDiagnostics(snap.diagnostics);
   }, []);
 
-  // Opened, back online while open, or the first-run notice just confirmed. Nothing is fetched for
-  // a tab nobody is looking at, and nothing at all before the notice is confirmed (`refresh`).
+  // Opened, back online while open, or the first-run dialog just answered. Nothing is fetched for a
+  // tab nobody is looking at, and nothing at all before the dialog is answered (`refresh`).
   useEffect(() => {
     void refresh();
   }, [online, noticeOpen, refresh]);
@@ -131,7 +138,7 @@ export function SyncPanel({
   const expire = useCallback(() => setGate((g) => ({ state: 'expired', label: g?.label ?? null })), []);
 
   const sync = useCallback(async () => {
-    if (!maySend()) return;
+    if (!syncAllowed()) return;
     setBusy('sync');
     try {
       // The account as it is now, not as the panel last saw it: another device may have sent some.
@@ -239,15 +246,47 @@ export function SyncPanel({
   }, [unsavedWork, c]);
 
   const active = gate?.state === 'active';
-  const status = !online
-    ? c.offline
-    : gate === null
-      ? c.checking
-      : active
-        ? c.savedTo(gate.label ?? '')
-        : expired
-          ? c.expired
-          : c.unknown;
+  const status = !online ? c.offline : gate === null ? c.checking : active ? c.savedTo(gate.label ?? '') : c.unknown;
+
+  if (expired) {
+    const acw = acwSentences();
+    return (
+      <div className="px-5 py-4">
+        <Pane>
+          <Section title={SYNC_WORDS.account}>
+            <p className="text-[11px] leading-relaxed text-slate-300">{signedInBefore() ? acw.lapsed : acw.signInToUse}</p>
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              {acw.work}{' '}
+              <a
+                href={meshUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="whitespace-nowrap text-blue-400 underline underline-offset-2 transition-colors hover:text-blue-300"
+              >
+                {acw.mesh}
+              </a>
+            </p>
+            {canReauth ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <TextButton Icon={LogIn} onClick={reauth}>
+                  {SYNC_WORDS.signIn}
+                </TextButton>
+                <span className="text-[11px] leading-relaxed text-slate-500">{c.signInHow}</span>
+              </div>
+            ) : (
+              <p className="text-[11px] leading-relaxed text-slate-500">{c.signInWait}</p>
+            )}
+            {waiting > 0 && signedInBefore() && <p className="text-[11px] text-amber-400">{c.waiting(waiting)}</p>}
+            {notice && (
+              <p className={`text-[11px] leading-snug ${TONE[notice.tone]}`} role="status">
+                {notice.text}
+              </p>
+            )}
+          </Section>
+        </Pane>
+      </div>
+    );
+  }
 
   return (
     <div className="px-5 py-4">
@@ -255,27 +294,17 @@ export function SyncPanel({
         <Section
           title={SYNC_WORDS.account}
           actions={
-            <>
-              {canReauth && (
-                <TextButton tone="caution" Icon={LogIn} onClick={reauth}>
-                  {SYNC_WORDS.signIn}
-                </TextButton>
-              )}
-              <TextButton
-                Icon={CloudUpload}
-                onClick={() => void sync()}
-                disabled={!online || !active || busy !== null || records.length === 0}
-              >
-                {busy === 'sync' ? SYNC_WORDS.syncing : SYNC_WORDS.sync}
-              </TextButton>
-            </>
+            <TextButton
+              Icon={CloudUpload}
+              onClick={() => void sync()}
+              disabled={!online || !active || busy !== null || records.length === 0}
+            >
+              {busy === 'sync' ? SYNC_WORDS.syncing : SYNC_WORDS.sync}
+            </TextButton>
           }
         >
           <p className="text-[11px] leading-relaxed text-slate-400">{c.lead}</p>
           <p className={`text-[11px] leading-relaxed ${active ? 'text-slate-300' : 'text-amber-400'}`}>{status}</p>
-          {expired && !canReauth && linkPhase !== 'disconnected' && (
-            <p className="text-[11px] leading-relaxed text-slate-500">{c.reauthWhenIdle}</p>
-          )}
           {active && pending !== null && <p className="text-[11px] leading-relaxed text-slate-500">{c.pending(pending)}</p>}
           {/* One line, reserved, so a result appearing does not move the list under the pointer. */}
           <p className={`min-h-[18px] text-[11px] leading-snug ${notice ? TONE[notice.tone] : ''}`} role="status">

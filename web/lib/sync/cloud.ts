@@ -1,13 +1,14 @@
 /**
  * The account half of SYNC: this app's own /api/sessions and /api/diagnostics, through the owner
- * gate, with the cookie the gate set when the owner arrived from m3.
+ * gate, with the cookie the gate set when the owner signed in.
  *
- * Every call here first asks `maySend()`, and a build that answers no makes NO request - not a
- * failed one, none. Production carries no `app-variant` tag, so `isPreviewBuild()` is false; so is
- * `next dev`, which has no tag and no /api to talk to. That is the property production's privacy
- * rests on: the release is local-only (tsunagi-m-chrome section 6). The preview answers no as well
- * until its owner has confirmed the first-run notice (lib/sync/previewNotice.ts): before that it
- * talks to its API exactly as much as production does.
+ * Every call here goes through `ownerApi()` (lib/sync/ownerApi.ts), and a build or a reader it
+ * answers no for makes NO request - not a failed one, none. Production carries no `app-variant` tag,
+ * so `isPreviewBuild()` is false; so is `next dev`, which has no tag and no /api to talk to. That is
+ * the property production's privacy rests on: the release is local-only (tsunagi-m-chrome section
+ * 6). The ACW build answers no as well until its reader has answered the first-run dialog
+ * (lib/sync/previewNotice.ts), and then only `active` from the gate lets a request out: the build is
+ * open to everyone, and not signed in means nothing is sent.
  *
  * No token, no settings: the requests are same-origin and the gate knows who is asking. Nothing
  * here sends an owner id - the server takes the owner from the gate, never from the body.
@@ -15,20 +16,12 @@
  * A "session" on the wire is one DeviceRecord from lib/domain/records.ts. The record store is
  * append-only and a record never changes, so "has the account got it" is a question of its id.
  */
-import { api, isPreviewBuild, type ApiResult } from './owner-sync';
-import { noticeAcknowledged } from './previewNotice';
+import { isPreviewBuild } from './owner-sync';
+import { ownerApi, type OwnerResult } from './ownerApi';
 import type { DeviceRecord } from '@/lib/domain/records';
 
 /** Only the preview build syncs. */
 export const canSync = (): boolean => isPreviewBuild();
-
-/**
- * And only once its owner has read what it sends and confirmed it (components/PreviewNotice.tsx).
- * Every request this app makes to its own API is behind this.
- */
-export const maySend = (): boolean => canSync() && noticeAcknowledged();
-
-const notSent = <T>(): ApiResult<T> => ({ ok: false, status: 0, data: null, expired: false, tooLarge: false });
 
 /** An account copy as the list shows it - every column but the image. */
 export interface CloudRecordRow {
@@ -137,35 +130,29 @@ export function fromCloud(row: Record<string, unknown>): DeviceRecord | null {
   return record;
 }
 
-export async function sendRecord(r: DeviceRecord): Promise<ApiResult<{ id: string; storedBytes: number }>> {
-  if (!maySend()) return notSent();
-  return api('/api/sessions', { method: 'POST', body: toWire(r) });
+export function sendRecord(r: DeviceRecord): Promise<OwnerResult<{ id: string; storedBytes: number }>> {
+  return ownerApi('/api/sessions', { method: 'POST', body: toWire(r) });
 }
 
-export async function listCloudRecords(): Promise<ApiResult<{ sessions: CloudRecordRow[] }>> {
-  if (!maySend()) return notSent();
-  return api('/api/sessions');
+export function listCloudRecords(): Promise<OwnerResult<{ sessions: CloudRecordRow[] }>> {
+  return ownerApi('/api/sessions');
 }
 
 /** One account copy, decoded, or null with the result when it could not be fetched or read. */
-export async function fetchCloudRecord(id: string): Promise<{ record: DeviceRecord | null; result: ApiResult<unknown> }> {
-  if (!maySend()) return { record: null, result: notSent() };
-  const r = await api<Record<string, unknown>>(`/api/sessions/${encodeURIComponent(id)}`);
+export async function fetchCloudRecord(id: string): Promise<{ record: DeviceRecord | null; result: OwnerResult<unknown> }> {
+  const r = await ownerApi<Record<string, unknown>>(`/api/sessions/${encodeURIComponent(id)}`);
   if (!r.ok || !r.data) return { record: null, result: r };
   return { record: fromCloud(r.data), result: r };
 }
 
-export async function deleteCloudRecord(id: string): Promise<ApiResult<unknown>> {
-  if (!maySend()) return notSent();
-  return api(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export function deleteCloudRecord(id: string): Promise<OwnerResult<unknown>> {
+  return ownerApi(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export async function listDiagnostics(): Promise<ApiResult<{ diagnostics: CloudDiagnosticRow[] }>> {
-  if (!maySend()) return notSent();
-  return api('/api/diagnostics');
+export function listDiagnostics(): Promise<OwnerResult<{ diagnostics: CloudDiagnosticRow[] }>> {
+  return ownerApi('/api/diagnostics');
 }
 
-export async function deleteDiagnostic(id: string): Promise<ApiResult<unknown>> {
-  if (!maySend()) return notSent();
-  return api(`/api/diagnostics/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export function deleteDiagnostic(id: string): Promise<OwnerResult<unknown>> {
+  return ownerApi(`/api/diagnostics/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

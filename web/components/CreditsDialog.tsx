@@ -7,8 +7,8 @@
  * Named sources first (tsunagi-m-chrome section 4): each entry says what the work was and what in
  * this app rests on it, taken from THIRD-PARTY-NOTICES.md sections 2 and 3 - change that file
  * first, and this one follows it. Then the build, for the person about to write to the author.
- * Then the colophon, last and dim: MESH, linked from here and nowhere else, and the people who
- * bought MILE for this tool on MESH and agreed to be named, most MILE first, names only.
+ * Then the colophon, last and dim: MESH, and the people who carry it - the names m3 gives for this
+ * tool's line, names only.
  *
  * The names are written into the page at build time (scripts/inject-supporters.mjs), so reading
  * them is no request: production still sends nothing. A dev server has no list and shows only the
@@ -47,7 +47,7 @@ const COPY = {
       },
       {
         who: 'BMW NCS Expert / SGBD',
-        what: 'CODING と TEST が使うメーターのコーディング定義と、キーワード・ランプ・入力・故障の名前の出所。運営者の手元のファイルから作り、ワークス版でサインインしたオーナーさんにだけ渡しています。リポジトリには入っていません。',
+        what: 'CODING と TEST が使うメーターのコーディング定義と、キーワード・ランプ・入力・故障の名前の出所。運営者の手元のファイルから作り、ACW 版でサインインしたオーナーさんにだけ渡しています。リポジトリには入っていません。',
       },
       {
         who: 'E46M3 /// MONITORING',
@@ -60,7 +60,7 @@ const COPY = {
     meshTail: 'に。',
     supportersLead: 'このツールを支えてくださっている方々',
     supportersOthers: 'ほか、名前を出さずに支えてくださっている方々',
-    supportersAsOf: (date: string) => `${date} 時点・MILE の多い順`,
+    supportersAsOf: (date: string) => `${date} 時点`,
   },
   en: {
     open: 'Credits & attribution',
@@ -79,7 +79,7 @@ const COPY = {
       },
       {
         who: 'BMW NCS Expert / SGBD',
-        what: 'Where the cluster coding definitions, and the names of keywords, lamps, inputs and faults that CODING and TEST use, come from. Built from the operator’s own files and handed only to signed-in owners in the WORKS build; not in the repository.',
+        what: 'Where the cluster coding definitions, and the names of keywords, lamps, inputs and faults that CODING and TEST use, come from. Built from the operator’s own files and handed only to signed-in owners in the ACW build; not in the repository.',
       },
       {
         who: 'E46M3 /// MONITORING',
@@ -92,7 +92,7 @@ const COPY = {
     meshTail: '.',
     supportersLead: 'Carried by',
     supportersOthers: '…and others who chose not to be named',
-    supportersAsOf: (date: string) => `As of ${date}, most MILE first`,
+    supportersAsOf: (date: string) => `As of ${date}`,
   },
 } as const;
 

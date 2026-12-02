@@ -10,7 +10,7 @@
  * it is written. Nothing here reads from or writes to the repository tree.
  *
  * What it uploads is BMW-derived (THIRD-PARTY-NOTICES.md 3.3): the bucket is private, and the
- * only way out of it is /api/ref behind the owner gate.
+ * only way out of it is /api/ref, to a signed-in owner.
  *
  *   node scripts/upload-refdata.mjs          validate, then upload both files
  *   node scripts/upload-refdata.mjs --check  validate and stop
