@@ -124,8 +124,9 @@ export default function Page() {
   /* Whether this render may draw non-stable surfaces. A release always says
      false; in preview the badge can force it false too. */
   const previewSurfaces = usePreviewSurfaces();
-  /* The preview's first-run notice: until the owner confirms what the preview sends, it covers the
-     app, and the header and the work area behind it are inert. Never open in a release. */
+  /* The ACW build's first-run dialog, the disclaimer and the notice of what it sends: until it is
+     answered it covers the app, signed in or not, and the header and the work area behind it are
+     inert. Never open in a release. */
   const noticeOpen = usePreviewNoticeOpen();
   const [creditsOpen, setCreditsOpen] = useState(false);
 
@@ -241,8 +242,9 @@ export default function Page() {
   const chipPractice = practiceBoxFor({ phase, practice: link.practice, busy, intent: practiceIntent }).checked;
 
   /* The definitions: asked for the first time REWRITE's coding is looked at, or PRACTICE is ticked
-     - PRACTICE builds its chip to fit them (lib/ncs/practice.ts) - then kept in memory. The preview
-     serves them to its owner, and so does `npm run serve:out` on the operator's own PC. */
+     - PRACTICE builds its chip to fit them (lib/ncs/practice.ts) - then kept in memory. The ACW build
+     serves them to a signed-in owner, and so does `npm run serve:out` on the operator's own PC; for
+     anyone else no request is made, and CODING opens a file of the reader's own. */
   const codingRef = useRefData('kombi-coding', codingVisible && (step === 'rewrite' || practiceIntent));
   /* TEST's lamp, output and input names: the same way, the first time CHECKS opens. */
   const namesRef = useRefData('kombi-names', step === 'checks');

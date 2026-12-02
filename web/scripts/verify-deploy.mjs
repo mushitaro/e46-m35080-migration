@@ -7,12 +7,13 @@
  * Ported from E46M3-Diagnosis. It reads what is SERVED, not the build log: wrangler's "Success"
  * means bytes went up, and every silent failure in tsunagi-m-release passed that check.
  *
- * The preview sits behind the owner gate (functions/_middleware.ts), so there are two sides:
+ * The ACW build is open to everyone (GATE_MODE=open), and what needs an owner is not, so there are
+ * two sides:
  *
- *   - No session (anyone): the gate is shut. A page load is a 302 to m3's authorize; /sw.js,
- *     /index.html, /version.json, /api/*, a real /_next/static chunk and a path that exists nowhere
- *     are all 401. Only the manifest and the icons it names answer 200, because a browser installs
- *     a PWA without cookies. If this side is open nothing else matters.
+ *   - No session (anyone): the app is served - the page, the worker, a real /_next/static chunk, the
+ *     manifest and its icons - with no cookie set, the gate says `expired` (not signed in) and not
+ *     `unknown`, and the owners' side is shut: /api/* is 401, and so is the reference data
+ *     (/api/ref/*), however its address is spelled. If that side is open nothing else matters.
  *   - A session (an owner): the contents are right. The build-id matches the local build,
  *     app-variant=preview, the branded manifest and its -dev- and maskable icons, private caching,
  *     the SYNC routes answer lists, a route with no handler is 404 (5xx would mean the functions
@@ -27,9 +28,9 @@
  * a session or an API token the script checks what it can and SAYS it did not verify the rest:
  * exit 2, which deploy.mjs never retries. 1 is a failed check; 0 only when everything was checked.
  *
- * node:http(s), not fetch: the gate redirects only a PAGE LOAD (Sec-Fetch-Mode: navigate), and
- * Node's fetch sets every Sec- header itself - measured on MONITORING: GET / came back 401 through
- * fetch where a browser gets the 302.
+ * node:http(s), not fetch: a page load is told by its Sec-Fetch headers, and Node's fetch sets every
+ * Sec- header itself - measured on MONITORING: GET / answered differently through fetch than in a
+ * browser.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import http from 'node:http';
@@ -50,10 +51,10 @@ const expects = process.argv
 
 /** The project this repository deploys to (wrangler.jsonc `name`, which deploy.mjs pins). */
 const PROJECT = 'e46-m35080-migration-preview';
-// What the build is called (operator, 2026-09-25: WORKS). The variant it carries stays `preview`.
-const EXPECT_NAME = 'E46 M35080 /// MIGRATION — WORKS';
-const EXPECT_SHORT_NAME = 'W M35080';
-const EXPECT_LABEL = 'WORKS';
+// What the build is called (operator, 2026-12-02: ACW). The variant it carries stays `preview`.
+const EXPECT_NAME = 'E46 M35080 /// MIGRATION — ACW';
+const EXPECT_SHORT_NAME = 'A M35080';
+const EXPECT_LABEL = 'ACW';
 
 const vpath = path.join(WEB, 'out', 'version.json');
 const local = existsSync(vpath) ? JSON.parse(readFileSync(vpath, 'utf-8')) : null;
@@ -128,33 +129,38 @@ if (cfReady) {
   unverified.push('Fail closed (no CF_API_TOKEN / CF_ACCOUNT_ID)');
 }
 
-// ---- without a session: the gate is shut -----------------------------------------------------
+// ---- without a session: the app is open, the owners' side is shut ------------------------------
 const anonHome = await get('/', { cookie: null, navigate: true });
-check(
-  'no session: GET / is 302 to m3 authorize for m35080-preview',
-  anonHome.status === 302 && /^https:\/\/m3\.tsunagi\.app\/api\/access\/authorize\?/.test(anonHome.location) && anonHome.location.includes('client_id=m35080-preview'),
-  `${anonHome.status} ${anonHome.location.split('?')[0]}`,
-);
-for (const p of ['/sw.js', '/index.html', '/version.json', '/api/sessions', '/api/diagnostics', '/api/ref/kombi-coding', '/icons/migration-192.png']) {
+check('no session: GET / is 200, no sign-in asked for', anonHome.status === 200, `${anonHome.status} ${anonHome.location.split('?')[0]}`);
+check('no session: GET / sets no cookie', !anonHome.setsCookie, '');
+check('no session: GET / is private', /private/.test(anonHome.headers.get('cache-control') || ''), anonHome.headers.get('cache-control') || '(none)');
+for (const p of ['/sw.js', '/version.json']) {
+  const r = await get(p, { cookie: null });
+  check(`no session: ${p} is 200`, r.status === 200, String(r.status));
+}
+const chunk = (anonHome.text.match(/\/_next\/static\/[^"'\s<>?]+\.js/) || [])[0];
+if (chunk) {
+  const r = await get(chunk, { cookie: null });
+  check('no session: a real /_next/static chunk is 200', r.status === 200, `${r.status} ${chunk}`);
+} else {
+  check('no session: a real /_next/static chunk is 200', false, 'no chunk named in the served page');
+}
+const anonStatus = await get('/_gate/status', { cookie: null });
+check('no session: /_gate/status is expired', anonStatus.status === 200 && /"expired"/.test(anonStatus.text), `${anonStatus.status} ${anonStatus.text.slice(0, 40)}`);
+// The reference data is made from BMW's files: 401 for everyone who is not a signed-in owner, by any
+// spelling of its address that reaches the gate (OWNER_ONLY in functions/_middleware.ts).
+for (const p of [
+  '/api/sessions',
+  '/api/diagnostics',
+  '/api/ref/kombi-coding',
+  '/api/ref/kombi-names',
+  '/API/REF/kombi-coding',
+  '//api/ref/kombi-coding',
+  '/%61pi/ref/kombi-names',
+]) {
   const r = await get(p, { cookie: null });
   check(`no session: ${p} is 401`, r.status === 401, String(r.status));
 }
-const home = sessionCookie ? await get('/', { navigate: true }) : null;
-const chunkSource =
-  home?.status === 200
-    ? { from: 'served HTML', html: home.text }
-    : existsSync(path.join(WEB, 'out', 'index.html'))
-      ? { from: 'local out/index.html', html: readFileSync(path.join(WEB, 'out', 'index.html'), 'utf8') }
-      : null;
-const chunk = (chunkSource?.html.match(/\/_next\/static\/[^"'\s<>?]+\.js/) || [])[0];
-if (chunk) {
-  const r = await get(chunk, { cookie: null });
-  check('no session: a real /_next/static chunk is 401', r.status === 401, `${r.status} ${chunk} (from ${chunkSource.from})`);
-} else {
-  check('no session: a real /_next/static chunk is 401', false, 'no chunk to try');
-}
-const noChunk = `/_next/static/chunks/verify-deploy-${process.pid}-does-not-exist.js`;
-check('no session: a nonexistent /_next/static path is 401', (await get(noChunk, { cookie: null })).status === 401, noChunk);
 
 const anonManifest = await get('/manifest.webmanifest', { cookie: null });
 check('no session: manifest is 200', anonManifest.status === 200, String(anonManifest.status));
@@ -204,8 +210,9 @@ if (!sessionCookie) {
   unverified.push('the contents - build-id, app-variant, SYNC, the worker, the hash host (no GATE_SESSION_FILE)');
   finish();
 }
+const home = await get('/', { navigate: true });
 
-// ---- with a session: what is inside is right --------------------------------------------------
+// ---- with a session: what an owner gets is right --------------------------------------------------
 check('GET / is 200', home.status === 200, `${home.status}${home.location ? ` → ${home.location.split('?')[0]}` : ''}`);
 const bid = (home.text.match(/name="build-id" content="([^"]*)"/) || [])[1];
 check('build-id present', !!bid, bid || '(missing: the stamping step did not run)');

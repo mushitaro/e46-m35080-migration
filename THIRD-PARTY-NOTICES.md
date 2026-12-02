@@ -39,20 +39,22 @@ that they have not drifted.
 The Arduino UNO bridge, over Web Serial. Nothing else in the production build: no API, no
 analytics, no third party.
 
-The WORKS build (ワークス版; its variant is `preview`) — for owners who hold `owner_preview` on m3.tsunagi.app — also talks to
-its own origin: `/_gate/status` (is the owner still signed in), `/api/sessions` (the chip
-records the owner chooses to SYNC: the 1 KB image, the short VIN, the odometer reading, the
-kind of record, its parent, its note and whether it was PRACTICE) and `/api/diagnostics`
-(error records the app sends by itself when an operation fails). They are stored per owner
-in Cloudflare D1. What is sent, and for how long, is disclosed before first use by the
-preview's own first-run dialog, together with a link to the privacy policy
-(<https://m3.tsunagi.app/privacy-policy#preview>), which the preview also links from its
-header. Nothing is sent until the owner has confirmed that dialog.
+The ACW build (AGENTS Co-WORKS; its variant is `preview`) is open to everyone. It asks its own
+origin whether this browser is signed in (`/_gate/status`), and sends nothing else unless it is:
+signed in as an owner who holds `owner_preview` on m3.tsunagi.app, it also talks to
+`/api/sessions` (the chip records the owner chooses to SYNC: the 1 KB image, the short VIN, the
+odometer reading, the kind of record, its parent, its note and whether it was PRACTICE) and
+`/api/diagnostics` (error records the app sends by itself when an operation fails). They are stored
+per owner in Cloudflare D1. What is sent, and for how long, is disclosed before first use by the
+build's own first-run dialog, together with a link to the privacy policy
+(<https://m3.tsunagi.app/en/privacy-policy#preview>), which it also links from its header. Nothing
+is asked or sent until that dialog has been answered.
 
-The preview also READS `/api/ref/kombi-coding` and `/api/ref/kombi-names` — the reference
-data CODING and TEST use (3.3). Nothing is sent to get them but the request itself.
+Signed in, it also READS `/api/ref/kombi-coding` and `/api/ref/kombi-names` — the reference data
+CODING and TEST use (3.3), which nobody else is served. Nothing is sent to get them but the request
+itself.
 
-The preview's TEST tab talks to an instrument cluster through the owner's K+DCAN cable,
+The ACW build's TEST tab talks to an instrument cluster through the owner's K+DCAN cable,
 over Web Serial. Its report is a file the owner downloads; it is never sent anywhere.
 
 ---
@@ -117,9 +119,9 @@ The data CODING and TEST need — every E46 cluster coding definition, and names
 keywords, lamps, inputs and faults in Japanese and English — is built OUTSIDE the tree by
 `tools/refdata/gen_refdata.py` from the operator's own NCS Expert and SGBD files and a private
 terms repository. The operator uploads it to a private Cloudflare R2 bucket
-(`web/scripts/upload-refdata.mjs`), and the preview hands it only to a signed-in owner, from
+(`web/scripts/upload-refdata.mjs`), and the ACW build, open to everyone, hands it only to a signed-in owner, from
 `/api/ref/<name>`, uncached (`private, no-store`). The app holds it in memory and writes it
-nowhere; a user without the preview can open the same JSON from their own disk.
+nowhere; anyone can open a JSON of the same shape from their own disk.
 `scripts/check-bmw-data.mjs` — in the pre-commit hook, in CI and in `npm run test` — refuses
 the BMW file types, the generated JSON and any chip-sized binary.
 

@@ -54,7 +54,7 @@ export function readVariant(): Variant {
 }
 
 /**
- * What the build is CALLED - `WORKS` on the preview (operator, 2026-09-25), `STAGING` on staging,
+ * What the build is CALLED - `ACW` on the preview (operator, 2026-12-02), `STAGING` on staging,
  * '' on a release. Display only: brand-preview.mjs stamps it from scripts/brand-label.mjs beside
  * app-variant, and nothing compares it. The variant is still what decides.
  */

@@ -22,7 +22,7 @@
  *                            <meta name="app-label" content="<LABEL>">, removed then inserted;
  *                            apple-mobile-web-app-title rewritten where one is present
  *
- * LABEL is what the build is CALLED - WORKS for `preview` (operator, 2026-09-25), STAGING for
+ * LABEL is what the build is CALLED - ACW for `preview` (operator, 2026-12-02), STAGING for
  * `staging` - looked up in brand-label.mjs.
  *
  * theme_color and background_color are the app's ground and stay as they are. <title> is not
@@ -43,8 +43,8 @@
  *
  * lib/domain/variant.ts reads `app-variant` back, and the preview-only surfaces - SYNC, the error
  * records, the PRIVACY link - open on the one value `preview`. Production carries no tag at all.
- * The label used to be the variant upper-cased, so renaming what the build is called (PREVIEW became
- * WORKS on 2026-09-25) would have switched all of that off. Now the variant comes in as the argument
+ * The label used to be the variant upper-cased, so renaming what the build is called (PREVIEW was
+ * renamed on 2026-09-25, and became ACW on 2026-12-02) would have switched all of that off. Now the variant comes in as the argument
  * and the label is looked up; neither is computed from the other, and the old `PREVIEW` argument is
  * refused rather than read as a variant.
  *

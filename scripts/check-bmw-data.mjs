@@ -9,7 +9,7 @@
 //     extension), the keyword tables (SWTFSW06.dat, SWTPSW06.dat) and the order tables (.000).
 //   - EDIABAS group files (.grp) and the job/telegram/text tables extracted from SGBDs.
 //   - The reference data tools/refdata generates from those (kombi-coding.json, kombi-names.json).
-//     It is served only from behind the owner gate, never committed and never in the static build
+//     It is served only to a signed-in owner, never committed and never in the static build
 //     (THIRD-PARTY-NOTICES.md section 3.3).
 //   - A 1024-byte binary under any name: that is an M35080 image, and a chip image identifies a car.
 //
@@ -33,7 +33,7 @@ const RULES = [
   [/\.\d{3}$/, 'NCS Expert order/chassis table'],
   [/\.grp$/i, 'EDIABAS group file'],
   [/\.(jobs|telegrams|jobtext)\.json$/i, 'table extracted from a BMW SGBD'],
-  [/(^|\/)kombi-(coding|names)\.json$/i, 'generated reference data (served behind the owner gate only)'],
+  [/(^|\/)kombi-(coding|names)\.json$/i, 'generated reference data (served to signed-in owners only)'],
 ];
 
 const CHIP_IMAGE_BYTES = 1024;

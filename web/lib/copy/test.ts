@@ -185,9 +185,9 @@ const JA = {
 
   names: {
     'not-preview': 'このビルドはランプ・入力の名前を配信しません。kombi-names.json を開くと表示します。',
-    unauthorized: 'サインインしていないため、名前を受け取れません。サインインするか、ファイルを開いてください。',
+    unauthorized: 'ランプ・入力の名前は、サインインすると使えます（CHIP モードの RECORDS の SIGN IN）。お手元に kombi-names.json があれば、開いて使えます。送信はしません。',
     absent:
-      'この配信元には名前のデータがありません（ワークス版ならまだアップロードされていない、手元のサーバなら REFDATA_OUT のフォルダに無い）。kombi-names.json を開くと表示します。',
+      'この配信元には名前のデータがありません（ACW 版ならまだアップロードされていない、手元のサーバなら REFDATA_OUT のフォルダに無い）。kombi-names.json を開くと表示します。',
     unreachable: '名前のデータを取得できませんでした。',
     invalid: 'この JSON は kombi-names の形式ではありません。',
   } satisfies Record<RefFailure, string>,
@@ -267,9 +267,9 @@ const EN: typeof JA = {
 
   names: {
     'not-preview': 'This build does not serve the lamp and input names. Open kombi-names.json to show them.',
-    unauthorized: 'Not signed in, so the names are not served. Sign in, or open the file.',
+    unauthorized: 'The lamp and input names are there once you sign in (SIGN IN, in RECORDS of the CHIP mode). If you have a kombi-names.json of your own, open it; nothing is sent.',
     absent:
-      "This server has no names (not uploaded to the WORKS build yet, or not in a local server's REFDATA_OUT folder). Open kombi-names.json to show them.",
+      "This server has no names (not uploaded to the ACW build yet, or not in a local server's REFDATA_OUT folder). Open kombi-names.json to show them.",
     unreachable: 'Could not fetch the names.',
     invalid: 'This JSON is not kombi-names.',
   },

@@ -83,7 +83,7 @@ export const FEATURES: Feature[] = [
   },
   {
     /* CODING: the chip read with its own NCS coding definition, and changed through the one
-       write path (lib/ncs, docs/CODING.md). The definitions are served behind the owner gate or
+       write path (lib/ncs, docs/CODING.md). The definitions are served to a signed-in owner or
        opened from disk - never in this build. */
     id: 'coding-ncs',
     stage: 'experimental',
@@ -108,14 +108,14 @@ export const FEATURES: Feature[] = [
   },
   {
     /* RECORDS › SYNC, the error records, the PRIVACY link, and the first-run
-       notice that says what they send before anything is sent. No tab of its
+       dialog: the disclaimer, and what is sent before anything is sent. No tab of its
        own: the SYNC panel sits beside the RECORDS table, and its surfaces are
        gated on the variant where they are drawn (tsunagi-m-chrome section 6). */
     id: 'owner-sync',
     stage: 'permanently-closed',
     surfaces: [],
     reason:
-      'Production is local-only: nothing leaves the device. The preview, for owners holding owner_preview on m3, sends the records an owner SYNCs and error records to their own account (operator, 2026-09-23). Promoting it would make that promise false.',
+      'Production is local-only: nothing leaves the device. The ACW build is open to everyone and sends nothing without a sign-in; for owners signed in with owner_preview on m3 it sends the records they SYNC and error records to their own account (operator, 2026-09-23 and 2026-12-02). Promoting it would make that promise false.',
   },
 ];
 

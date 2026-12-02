@@ -22,10 +22,14 @@ DS2 越しに机上で確かめる（TEST）。
 - `basePath` / `trailingSlash` は GitHub Pages 時代の名残で、他の M ツールの手本ではない。
 - 依存が他の repo から離れている（TypeScript ^7 / vitest ^5）。揃える側はこの repo。
 - **公開リポジトリ（MIT）。**実車のイメージ・VIN・BMW 由来のデータ・秘密はコミットしない。`scripts/check-public-tree.mjs --staged` と `scripts/check-bmw-data.mjs --staged` を通してからコミットする。
-- 環境はオーナー向けプレビュー（`e46-m35080-migration-preview`）だけ。ソースは本番の名前とアイコンを持ち、プレビューは `build:preview` でビルド後に付ける。
+- 環境は ACW 版（AGENTS Co-WORKS、`e46-m35080-migration-preview`）だけ。誰でも使える（`wrangler.jsonc` の `GATE_MODE=open`）。ソースは本番の名前とアイコンを持ち、ACW 版の名前は `build:preview` でビルド後に付ける。識別子は `preview` のまま。
 - `web/functions/_owner-gate/*` と `web/lib/sync/owner-sync.ts` は tsunagi-m3 `tools/owner-gate` の複写。ここで編集しない（`npm run gate:verify`）。
 - SYNC の API は持ち主を `ownerOf(context.data)` だけから取り、全クエリに `owner = ?`。配信は `npm run deploy` だけ（公開済みの `origin/main` でなければ拒む）。
-- **プレビューは、送るものを示して確認されるまで何も送らない。**初回起動のダイアログ（`web/components/PreviewNotice.tsx`、文言は m3 の告知と同じで、エラーの記録について言う 3 行だけこのアプリが実際に送るものに合わせてある。`web/lib/copy/sync.ts`）が「確認して続ける」（`preview-notice:v1`）まで画面を塞ぐ。m3 の `/preview-notice` ではなくアプリ自身が示す（運営者、2026-09-24）。送る経路を足すときは `web/lib/sync/cloud.ts` の `maySend()` を通し、送る中身が変わったら m3 の告知とプライバシーポリシーと一緒に直す。
+- **サインインしていなければ何も送らない。**`/api/*` を呼ぶのは `ownerApi()`（`web/lib/sync/ownerApi.ts`）だけで、初回の画面に答えたか（`syncAllowed()`）とゲートの `active` を確かめてから要求を作る。新しく足す経路もこれを通す（`test/previewNotice.test.ts` が見る）。参照データ（`lib/refdata/load.ts`）も同じゲートを先に見る。一度もサインインしていない端末では、送れないエラーの記録を溜めない。
+- **初回の画面は免責とお知らせの一つ**（`web/components/PreviewNotice.tsx`、文言は `web/lib/copy/sync.ts`、家族で同じ文は `web/lib/copy/acwCopy.ts`＝SMG2 と同じファイル）。サインインの有無にかかわらず出る。鍵は `preview-notice:v2` と、「今後表示しない」のときだけ `disclaimer:v1`。送る中身が変わったら、文言と m3 のプライバシーポリシー（`#preview`）を一緒に直し、鍵の版を上げる。
+- **`/api/ref/*`（参照データ）は、ゲートが開いていても持ち主にだけ出す**（`web/functions/_middleware.ts` の `OWNER_ONLY`。運営者、2026-12-02）。`public/` に他人のデータを置かない。
+- MOROMI の案内は RECORDS › SYNC（サインインの所）の一行だけ。ほかの所に置かない。
+- README は `README.md`（英語）と `README.ja.md`（日本語）の二本（Skill `tsunagi-m-readme`）。長い説明は `docs/guide.md`、手元の手順は `docs/development.md`。
 
 ## 機器へ何を送るか
 
@@ -51,12 +55,12 @@ npm run build       # 出力をパイプに通さない（終了コードが gre
 `--staged` の二つ。CODING 欄と TEST モードは experimental で `next dev` には出ないので、画面の確認は
 `npm run build:preview && npm run serve:out`（http://localhost:5050、`.claude/launch.json` の
 `m35080-preview-build`）で行う。serve-out は参照データを `REFDATA_OUT` から `/api/ref` で配る
-（プレビューと同じ受け取り方。自分のマシンからの要求にだけ答える）。エージェントが画面を確かめる
+（ACW 版の持ち主と同じ受け取り方。自分のマシンからの要求にだけ答える）。エージェントが画面を確かめる
 ときは、`REFDATA_OUT` を合成データのフォルダに向けた別ポートで起動し、実データをツールに通さない。
 
 ## vendoring と参照データ
 
 - `web/packages/ds2-core/` は E46M3 /// MONITORING の `packages/ds2-core`（コミット `2468cf2e`）をバイト単位で写したもの。`web/packages/VENDOR.json` の sha256 と `scripts/verify-ds2-core-sync.mjs`（`npm run test` の中）が照合する。ここで編集しない。上流を直して写し直す。
-- **NCS / SGBD 由来のデータ（コーディング定義・ランプや入力の名前）は repo にもビルドにも入れない**（`THIRD-PARTY-NOTICES.md` 3.3）。生成は `tools/refdata/gen_refdata.py`（入力は環境変数、出力は repo の外の `REFDATA_OUT`）、配信は R2 `m35080-refdata` → `/api/ref/<name>`（owner gate の内側、`private, no-store`）、アプリではメモリ上だけ。訳語は非公開の data repo（`E46M3-Monitoring-data/terms/m35080/`）。
+- **NCS / SGBD 由来のデータ（コーディング定義・ランプや入力の名前）は repo にもビルドにも入れない**（`THIRD-PARTY-NOTICES.md` 3.3）。生成は `tools/refdata/gen_refdata.py`（入力は環境変数、出力は repo の外の `REFDATA_OUT`）、配信は R2 `m35080-refdata` → `/api/ref/<name>`（サインインした持ち主だけ、`private, no-store`）、アプリではメモリ上だけ。訳語は非公開の data repo（`E46M3-Monitoring-data/terms/m35080/`）。
 - テストは合成データだけ（`web/test/support/codingDoc.ts` など）。実チップと実定義での照合は環境変数（`NCS_REFDATA` / `M35080_DUMPS`）があるときだけ走り、集計値だけを出す。実ダンプや定義の中身をツールに出力させない。
 - コードが NCS のキーワードを名前で引くのは、構造上の鍵（コーディングインデックスなど）に限る。定義の中身（項目・選択肢・ブロックの名前）はコミットしない。

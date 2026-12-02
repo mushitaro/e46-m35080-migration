@@ -2,9 +2,9 @@
   // tsunagi-m-release section 3.4: the Pages project for a non-production
   // environment is `<slug>-<environment>`, and the slug is the product name
   // lowercased to ASCII hyphens - "E46 M35080 /// MIGRATION" ->
-  // "e46-m35080-migration". This is the PREVIEW: the only environment this
-  // tool has (operator, 2026-09-23), for the people m3.tsunagi.app says hold
-  // `owner_preview` - MILE purchasers and the owners whose cars were worked on.
+  // "e46-m35080-migration". This is the ACW build (its variant and host
+  // are named `preview`): the only environment this tool has (operator,
+  // 2026-09-23), open to everyone since 2026-12.
   //
   // `functions/_middleware.ts` is the owner gate in front of every path, and
   // `functions/api/` is the per-owner SYNC. wrangler collects functions from
@@ -28,6 +28,14 @@
   // Always written (section 7), so nothing infers it from the CWD.
   "pages_build_output_dir": "out",
 
+  // The owner gate lets everyone through; whoever m3 confirms gets an owner
+  // (functions/_owner-gate/gate.ts, "Closed and open"). Only this exact word
+  // opens it: take the line away and the next deployment is closed, as it was
+  // before 2026-12.
+  "vars": {
+    "GATE_MODE": "open"
+  },
+
   // SHARED with E46M3 /// MONITORING. This app's tables are `m35080_*` and its
   // migration is `0001_m35080_sync.sql`, so the two never collide in the one
   // `d1_migrations` table. Never touch another tool's tables from here.
@@ -45,7 +53,8 @@
 
   // The reference data CODING and TEST read (functions/_lib/refdata.ts): generated outside the
   // repository from BMW's files, uploaded by the operator (scripts/upload-refdata.mjs), served only
-  // to a signed-in owner. Never in the build and never committed (THIRD-PARTY-NOTICES.md 3.3).
+  // to a signed-in owner, open gate or not (OWNER_ONLY in functions/_middleware.ts). Never in the
+  // build and never committed (THIRD-PARTY-NOTICES.md 3.3).
   // scripts/deploy.mjs refuses to deploy while the bucket does not exist.
   //
   //   npx wrangler r2 bucket create m35080-refdata   (operator, once)

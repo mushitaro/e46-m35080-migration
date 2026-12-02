@@ -3,9 +3,9 @@
 /**
  * PRIVACY, first of the header's links (tsunagi-m-chrome section 1) - in the preview build only.
  *
- * The preview sends things: the records an owner SYNCs and the error records the app sends by
- * itself. What it sends, and for how long, is on m3's privacy policy under #preview, and this is
- * where an owner finds it from any screen, cable in or not. A new tab, always: a same-tab
+ * For someone signed in the ACW build sends things: the records they SYNC and the error records the
+ * app sends by itself. What it sends, and for how long, is on m3's privacy policy under #preview, and this is
+ * where a reader finds it from any screen, cable in or not. A new tab, always: a same-tab
  * navigation would drop the serial link.
  *
  * Production sends nothing and has no published policy for this tool, so it draws nothing here.
