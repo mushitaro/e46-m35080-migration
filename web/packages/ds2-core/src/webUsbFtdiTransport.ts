@@ -1,13 +1,13 @@
-import { BufferedByteTransport, delay, now } from './bufferedByteTransport';
-import type { Ds2ByteTransport } from './byteTransport';
-import { Ds2Error } from './errors';
+import { BufferedByteTransport, delay, now } from './bufferedByteTransport.ts';
+import type { Ds2ByteTransport } from './byteTransport.ts';
+import { Ds2Error } from './errors.ts';
 import {
     getUsb,
     isWebUsbSupported,
     type USBConnectionEvent,
     type USBDevice,
     type USBInTransferResult,
-} from './webUsbTypes';
+} from './webUsbTypes.ts';
 
 /**
  * The FTDI vendor protocol over WebUSB — the Android backend.
@@ -46,7 +46,7 @@ import {
  */
 
 /** FTDI's USB vendor ID. The chooser filter — a CH340 cable can never reach this code. */
-const FTDI_VENDOR_ID = 0x0403;
+export const FTDI_VENDOR_ID = 0x0403;
 
 const SIO_RESET = 0x00;
 const SIO_SET_MODEM_CTRL = 0x01;
