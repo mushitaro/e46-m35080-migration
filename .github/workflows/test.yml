@@ -45,7 +45,7 @@ jobs:
       # the PREVIEW environment, so a push must not put anything on the web -
       # it runs the tests and the build, and stops.
       #
-      # The test gate CLAUDE.md requires did not disappear with the deploy
+      # The test gate AGENTS.md requires did not disappear with the deploy
       # step; it moved to web/scripts/deploy.mjs, which runs the same suite
       # before it will upload anything. Deploying from a laptop is
       # `npm run deploy`.

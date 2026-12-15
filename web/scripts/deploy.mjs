@@ -22,7 +22,7 @@
  *      exactly a commit of github.com/mushitaro/e46-m35080-migration that anyone can read. So
  *      origin must be that repository, HEAD must equal origin/main after a fresh fetch, and GitHub
  *      must answer an anonymous caller that the repository is public and serves that commit.
- *   6. The tests pass. CLAUDE.md: this app writes to an EEPROM, so nothing deploys unless the tests
+ *   6. The tests pass. AGENTS.md: this app writes to an EEPROM, so nothing deploys unless the tests
  *      pass, and that gate is not to be removed. It runs HERE, inside the script, so calling the
  *      script directly cannot skip it.
  *   7. The build is the branded preview of that commit: build:preview (next build → build-id →
@@ -198,7 +198,7 @@ if (commitAnswer.status !== 200 || commitAnswer.body?.sha !== head) {
 }
 ok(`github.com/${REPO} is public and serves ${head.slice(0, 7)} without credentials`);
 
-/* ---- 6. the gate CLAUDE.md requires: this app writes to an EEPROM ----------------------------- */
+/* ---- 6. the gate AGENTS.md requires: this app writes to an EEPROM ----------------------------- */
 if (!run('npm', ['run', 'test'])) refuse('the tests failed. This app writes to an EEPROM; nothing deploys unless they pass.');
 if (!run('npm', ['run', 'typecheck'])) refuse('typecheck failed (the app, or functions/).');
 ok('tests and typecheck');
