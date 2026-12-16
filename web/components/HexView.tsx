@@ -12,6 +12,15 @@
  *   secure area  violet  - the increment-only counter
  *   VIN region   blue    - the field the tools care about
  *   changed      red     - differs from the reference image (pending or written)
+ *
+ * Below 900px the sixteen bytes fill the pane and nothing else does. The table kept its desk
+ * widths on a phone (42px address, 21px a byte, 112px of ASCII = 490px), so at 390px, with 358px
+ * to draw in, the row stopped at 0E and 0F sat past the right edge with nothing to say it was
+ * there (measured 2026-12-16). Now it is `table-fixed` at the pane's width: the address column
+ * keeps 36px (ADDR) and the bytes share the rest - 20.1px each at 390, 18.3px at 360, so a byte keeps
+ * close to its desk width as a tap target. The ASCII column steps aside on a phone: the one ASCII
+ * field anyone reads here, the VIN, is in VEHICLE in its own words, and a seventeenth column cut
+ * at the edge would be the same complaint again. From 900px up the table is what it was.
  */
 
 import { useMemo } from 'react';
@@ -73,27 +82,27 @@ export function HexView({
 
   return (
     <div className="h-full overflow-auto">
-      <table className="border-separate border-spacing-0 font-mono text-[10px]">
+      <table className="w-full table-fixed border-separate border-spacing-0 font-mono text-[10px] min-[900px]:w-auto min-[900px]:table-auto">
         <thead>
           <tr>
             <th
-              className="sticky left-0 top-0 z-20 bg-slate-950 px-2 py-1 text-left
-                         text-[10px] uppercase tracking-wider text-slate-600"
+              className="sticky left-0 top-0 z-20 w-[36px] bg-slate-950 px-1 py-1 text-left
+                         text-[10px] uppercase tracking-wider text-slate-600 min-[900px]:w-auto min-[900px]:px-2"
             >
               addr
             </th>
             {Array.from({ length: BYTES_PER_ROW }, (_, i) => (
               <th
                 key={i}
-                className="sticky top-0 z-10 bg-slate-950 px-1 py-1 text-center
-                           text-[10px] tracking-wider text-slate-600"
+                className="sticky top-0 z-10 bg-slate-950 px-0 py-1 text-center
+                           text-[10px] tracking-wider text-slate-600 min-[900px]:px-1"
               >
                 {i.toString(16).toUpperCase().padStart(2, '0')}
               </th>
             ))}
             <th
-              className="sticky top-0 z-10 bg-slate-950 px-2 py-1 text-left
-                         text-[10px] uppercase tracking-wider text-slate-600"
+              className="sticky top-0 z-10 hidden bg-slate-950 px-2 py-1 text-left
+                         text-[10px] uppercase tracking-wider text-slate-600 min-[900px]:table-cell"
             >
               ascii
             </th>
@@ -103,8 +112,8 @@ export function HexView({
           {rows.map((row) => (
             <tr key={row.address} className="hover:bg-slate-900/60">
               <td
-                className="sticky left-0 z-10 bg-slate-950 px-2 py-0.5 text-slate-600
-                           tabular-nums"
+                className="sticky left-0 z-10 bg-slate-950 px-1 py-0.5 text-slate-600
+                           tabular-nums min-[900px]:px-2"
               >
                 {formatAddress(row.address)}
               </td>
@@ -118,7 +127,7 @@ export function HexView({
                     key={i}
                     onClick={() => onSelect?.(address)}
                     title={`0x${formatAddress(address)} · ${region}`}
-                    className={`cursor-default px-1 py-0.5 text-center tabular-nums transition-colors
+                    className={`cursor-default px-0 py-0.5 text-center tabular-nums transition-colors min-[900px]:px-1
                       ${isChanged ? changeText : REGION_TEXT[region]}
                       ${isSelected ? 'outline outline-1 outline-slate-100' : ''}`}
                     style={{
@@ -129,7 +138,7 @@ export function HexView({
                   </td>
                 );
               })}
-              <td className="whitespace-pre px-2 py-0.5 text-slate-600">
+              <td className="hidden whitespace-pre px-2 py-0.5 text-slate-600 min-[900px]:table-cell">
                 {Array.from(row.bytes, asciiOf).join('')}
               </td>
             </tr>
