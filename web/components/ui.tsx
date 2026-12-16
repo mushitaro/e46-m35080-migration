@@ -38,8 +38,17 @@ import type { LucideIcon } from 'lucide-react';
 
 export const LABEL = 'text-[10px] font-bold uppercase tracking-widest';
 
-/** The wordmark. One element in the whole app: the <h1> in the header. */
-export const WORDMARK = 'text-sm font-bold uppercase tracking-widest';
+/**
+ * The wordmark. One element in the whole app: the <h1> in the header.
+ *
+ * Smaller and tighter below 900px, as TUNER's (tsunagi-m-mobile §7): at 14px on 0.1em tracking
+ * "E46 M35080 /// MIGRATION" wants ~280px, and on a 390px phone the header gave it 93 - it broke
+ * into three lines and spilled out of the 48px bar. 11px on 0.05em fits on one line beside the
+ * header's icons even at 360px. The desk keeps 14px. One line always (`whitespace-nowrap`), and
+ * an ellipsis rather than a second line if a narrower screen ever comes.
+ */
+export const WORDMARK =
+  'min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-bold uppercase tracking-wider min-[900px]:text-sm min-[900px]:tracking-widest';
 
 /**
  * The verb inside the hub ring. One element. Legible at 8px only because the
