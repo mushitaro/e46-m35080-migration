@@ -932,7 +932,16 @@ export default function Page() {
 
   return (
     <main className="flex h-screen flex-col overflow-hidden">
-      <header inert={noticeOpen} className="relative flex h-[48px] shrink-0 items-center gap-4 bg-slate-950/80 px-6 backdrop-blur-md">
+      {/* The family's header (tsunagi-m-mobile §7): below 900px it keeps the wordmark, the two
+          icons and the build's badge on one line, and nothing else. Until 2026-12-16 it kept the
+          desk's layout on a phone too: at 390px the wordmark broke into three lines and spilled out
+          of the 48px bar, BRIDGE and E46 IKE wrapped under themselves, and at 360px the badge was
+          cut off at the right edge. The BRIDGE / E46 IKE readouts are the desk's: E46 IKE is a
+          constant, and the bridge's firmware is not on a phone's screen until this app wears the
+          family's M menu, whose readout band is where it goes (tsunagi-m-mobile references/
+          mobile-chrome.md §5). The link's state is in the control panel's LINK row on every width.
+          px-4 and no blur on a phone (tsunagi-m-mobile §16.5), as TUNER's. */}
+      <header inert={noticeOpen} className="relative flex h-[48px] shrink-0 items-center gap-3 bg-slate-950/80 px-4 min-[900px]:gap-4 min-[900px]:px-6 min-[900px]:backdrop-blur-md">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5"
@@ -950,7 +959,7 @@ export default function Page() {
           </span>{' '}
           Migration
         </h1>
-        <div className="ml-8 flex items-center gap-4 border-l border-slate-800 pl-8 font-mono text-[10px] text-slate-500">
+        <div className="ml-8 hidden items-center gap-4 whitespace-nowrap border-l border-slate-800 pl-8 font-mono text-[10px] text-slate-500 min-[900px]:flex">
           <span>
             BRIDGE <span className="text-slate-300">{link.info?.firmware ?? '—'}</span>
           </span>
@@ -958,7 +967,7 @@ export default function Page() {
             E46 IKE <span className="text-slate-300">1 KB</span>
           </span>
         </div>
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex shrink-0 items-center gap-3">
           <PrivacyLink />
           <CreditsButton onOpen={() => setCreditsOpen(true)} />
           <VariantBadge />
