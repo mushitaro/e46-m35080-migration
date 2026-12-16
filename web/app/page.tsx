@@ -986,15 +986,31 @@ export default function Page() {
           </div>
         </section>
 
-        {/* Instrument + controls - 38.2% */}
-        <aside className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto min-[900px]:w-[38.2%] min-[900px]:flex-none">
+        {/* Instrument + controls - 38.2%.
+            READ on a phone: the column's floors win over the 61.8 / 38.2 split (tsunagi-m-design
+            §5.3), and the work surface above gives way. Until 2026-12-16 the picture got what the
+            split left it - 172px at 390x844, 145px at 360x800 - and VEHICLE scrolled inside that,
+            so the VIN's second line stood half under the control panel and the first was cut at
+            360. The floors, summed: the pane bar 44 + VEHICLE down to the end of the VIN's two lines
+            224 (NEXT 48, odometer and its bytes, the two VIN lines; measured 209 + a margin) + the
+            control panel 276 (its reserved slots) = 544. The hex table keeps the rest: 252px at
+            390x844, 208px at 360x800 - six rows of bytes, and three at 360 where the legend takes
+            two lines - and it scrolls.
+            Only where that rest is worth having: 48 header + 544 + 140 (the legend, the head row
+            and four rows of bytes) = 732px of height. A shorter or landscape phone keeps the split
+            and scrolls this column, as before - giving it the floors would take the table to nothing. */}
+        <aside className={`flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto min-[900px]:w-[38.2%] min-[900px]:flex-none ${
+          step === 'read' ? '[@media(max-width:899px)_and_(min-height:732px)]:min-h-[544px]' : ''
+        }`}>
           <div className={`flex h-[44px] shrink-0 items-center border-b border-slate-900 bg-slate-900/50 px-4 ${LABEL} text-slate-500 backdrop-blur-sm`}>
             {step === 'read' ? 'VEHICLE' : STEP_LABEL[step]}
           </div>
 
           {/* Wrapper so the 38.2% resolves BELOW the 44px bar */}
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="relative min-h-[140px] flex-1 overflow-y-auto">
+            <div className={`relative min-h-[140px] flex-1 overflow-y-auto ${
+              step === 'read' ? '[@media(max-width:899px)_and_(min-height:732px)]:min-h-[224px]' : ''
+            }`}>
               {sidePanel()}
             </div>
 
