@@ -4,7 +4,7 @@
 [English](README.md) | 日本語
 <!-- END:readme-switch -->
 
-<!-- readme: reviewed 0.1.0, english d7059536b517 -->
+<!-- readme: reviewed 0.1.0, english 20f28003c058 -->
 
 BMW E46 のメーターにある EEPROM（M35080）を読み出し、バックアップし、書き換えて、別の個体へ中身を移します。チップを戻したメーターを、机の上で確かめることもできます。TSUNAGI///M の MIGRATION のツールです。
 
