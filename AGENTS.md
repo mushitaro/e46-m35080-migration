@@ -40,7 +40,7 @@ DS2 越しに机上で確かめる（TEST）。同じ机上で、症状から基
 - `web/functions/_owner-gate/*` と `web/lib/sync/owner-sync.ts` は tsunagi-m3 `tools/owner-gate` の複写。ここで編集しない（`npm run gate:verify`）。
 - SYNC の API は持ち主を `ownerOf(context.data)` だけから取り、全クエリに `owner = ?`。配信は `npm run deploy` だけ（公開済みの `origin/main` でなければ拒む）。
 - **サインインしていなければ何も送らない。**`/api/*` を呼ぶのは `ownerApi()`（`web/lib/sync/ownerApi.ts`）だけで、初回の画面に答えたか（`syncAllowed()`）とゲートの `active` を確かめてから要求を作る。新しく足す経路もこれを通す（`test/previewNotice.test.ts` が見る）。参照データ（`lib/refdata/load.ts`）も同じゲートを先に見る。一度もサインインしていない端末では、送れないエラーの記録を溜めない。
-- **初回の画面は免責とお知らせの一つ**（`web/components/PreviewNotice.tsx`、文言は `web/lib/copy/sync.ts`、家族で同じ文は `web/lib/copy/acwCopy.ts`＝SMG2 と同じファイル）。サインインの有無にかかわらず出る。鍵は `preview-notice:v2` と、「今後表示しない」のときだけ `disclaimer:v1`。送る中身が変わったら、文言と m3 のプライバシーポリシー（`#preview`）を一緒に直し、鍵の版を上げる。
+- **初回の画面は免責とお知らせの一つ**（`web/components/PreviewNotice.tsx`、文言は `web/lib/copy/sync.ts`、家族で同じ文は `web/lib/copy/acwCopy.ts`＝SMG2 と同じファイル）。サインインの有無にかかわらず出る。鍵は `preview-notice:v3` と、「今後表示しない」のときだけ `disclaimer:v1`。送る中身が変わったら、文言と m3 のプライバシーポリシー（`#preview`）を一緒に直し、鍵の版を上げる。
 - **`/api/ref/*`（参照データ）は、ゲートが開いていても持ち主にだけ出す**（`web/functions/_middleware.ts` の `OWNER_ONLY`。運営者、2026-12-02）。`public/` に他人のデータを置かない。
 - MOROMI の案内は RECORDS › SYNC（サインインの所）の一行だけ。ほかの所に置かない。
 - README は `README.md`（英語）と `README.ja.md`（日本語）の二本（Skill `tsunagi-m-readme`）。長い説明は `docs/guide.md`、手元の手順は `docs/development.md`。
@@ -54,10 +54,11 @@ DS2 越しに机上で確かめる（TEST）。同じ机上で、症状から基
 - **メータへ送ってよいかを決めるのは `web/lib/kombi/runGate.ts` の `mayRun` だけ**。許可リスト・長さの完全一致・バリアントとベンチ確認の門・針の範囲と 1 歩の上限はここにある。送らない要求（05 / 07 / 0F / 12 など）は builder そのものを作らない。
 - **番地の意味は `web/lib/domain/layout.ts`**（数値とアドレスだけ）。late layout はチェックサムで判定し、そうでないイメージには番地の意味を当てはめない。範囲を広げるときは、実チップでの測定（`layoutEvidence` / `ncsEvidence`）を先に。コーディングの門と測定値は `docs/CODING.md`。
 - **CASE（故障の切り分け）は、メータへの道を増やさない。**HOLD・CYCLE・WATCH（`web/lib/kombi/hold.ts`・`watch.ts`）は `KombiLink` の今ある関数を呼ぶだけで、テレグラムを自分で組まない。足した読み取りはアナログ（`0B 0A`、KOMBI46 / KOMBI46R）一つ。HOLD は必ず消灯で終わり、STOP（9F）の後には何も送らない。一度に動かすのは一つ、最長 60 秒。
-- **CASE の記録は足すだけで、入口は `web/lib/diagnosis/case.ts` の `append` 一つ**。所見は根拠（読み取り・見た結果・測定）と「確かめていないこと」を必ず持つ。提案（`assess.ts`）を所見にするのは人。記録は別の IndexedDB（`m35080-cases`）に置き、SYNC の道（`m35080-odo`）に載せない。**どこにも送らない**。送るようにするときは、プライバシーポリシーが先。
+- **CASE の記録は足すだけで、入口は `web/lib/diagnosis/case.ts` の `append` 一つ**。所見は根拠（読み取り・見た結果・測定）と「確かめていないこと」を必ず持つ。提案（`assess.ts`）を所見にするのは人。記録は別の IndexedDB（`m35080-cases`）に置き、SYNC の道（`m35080-odo`）に載せない。**運営者のサーバーには送らない**。ASSISTANT をオンにした持ち主の AI は、問い合わせたときに読み、書き足す（下の「AI の道具」）。サーバーへ送るようにするときは、プライバシーポリシーが先。
 - **基板の地図は無い。**`web/lib/domain/clusterBoard.ts` は地図の形と規則だけ（測った日・測定器・基板の状態の無い点は、地図ごと断る）。部品の位置・測定点・期待値を、記憶や写真や一般論から書かない。地図をコミットしない（置き場は運営者が決める。`test/clusterBoard.test.ts` が見る）。
 - **推測を実測の顔で出さない。**アナログの各バイトの意味、KOMBIR40 のアナログ、故障メモリの並び、基板の部品の位置と測定点は、まだ測っていない（`docs/DIAGNOSIS.md` の「Not yet measured」）。測るまでは位置（`A0`…）と生のバイトで見せ、名前や期待値を書かない。
-- **AI の道具（Matrix、`migration_*`）の表は `web/lib/assist/tools.ts` の一つ、入口は `callTool` の一つ**（段 2。中継とのつなぎはまだ無く、外からは呼べない）。決まり（運営者、2026-12-21）はタブが強制する：読むのは AI がいつでも。動かす（`migration_drive`）のは、人が画面で ON THE BENCH を確かめた後、AI が読み返し、人の「いいよ」（`owner_said`）を待ってから。止める（`migration_stop`）のは誰でもいつでも。チップへの書き込み、新しいケーブルの許可、ON THE BENCH の確認、ファイルの保存は道具にしない。道具の答えに VIN を入れない（`scrub`）。道具は画面のボタンと同じフックの関数を呼ぶ。道具を足したら手順書（`guide.ts`）も直す（`test/assistTools.test.ts` が、守りを外すと落ちることと、表と手順書の一致を見る）。つなぎを作る前に、プライバシーポリシーを直す。
+- **AI の道具（Matrix、`migration_*`）の表は `web/lib/assist/tools.ts` の一つ、入口は `callTool` の一つ**（段 2。Matrix コネクタ `/mcp/works` から、サインインした持ち主がヘッダーの AI をオンにしたタブに届く）。決まり（運営者、2026-12-21）はタブが強制する：読むのは AI がいつでも。動かす（`migration_drive`）のは、人が画面で ON THE BENCH を確かめた後、AI が読み返し、人の「いいよ」（`owner_said`）を待ってから。止める（`migration_stop`）のは誰でもいつでも。チップへの書き込み、新しいケーブルの許可、ON THE BENCH の確認、ファイルの保存は道具にしない。道具の答えに VIN を入れない（`scrub`）。道具は画面のボタンと同じフックの関数を呼ぶ。道具を足したら手順書（`guide.ts`）も直す（`test/assistTools.test.ts` が、守りを外すと落ちることと、表と手順書の一致を見る）。
+- **ASSISTANT のつなぎは一本**：チケットは `web/lib/assist/ticket.ts` が `ownerApi` で取り、ソケットは `web/lib/assist/bridgeClient.ts` の一つだけが、チケットを持って、このオリジンの `/api/bridge/socket` にだけ開く（`test/previewNotice.test.ts` と `test/assistLink.test.ts` が見る）。道具の手は `web/lib/assist/bench.ts`（画面のボタンと同じフックの関数。照合は EQUAL / DIFFERENT だけで値を持たない）。切り替えはヘッダーの `AI` だけ（`web/components/AiSwitch.tsx`。初期はオフ、オンの前にお知らせ）。`functions/api/bridge/*` は持ち主にだけ答える。道具の答えに入るものを変えるときは、先に m3 のプライバシーポリシー（アシスタント連携）を直し、お知らせ（`web/lib/copy/assist.ts`）と初回の画面（`web/lib/copy/sync.ts`、鍵は `preview-notice:v3`）を一緒に直す。チケットの鍵（`BRIDGE_TICKET_SECRET`）は土台の CLI が入れる。手で作らない。
 - TEST モード（CASE を含む）と REWRITE の CODING 欄は experimental（`web/lib/domain/features.ts` に理由）。昇格は運営者の判断。
 
 ## 検査列

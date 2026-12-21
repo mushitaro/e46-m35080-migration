@@ -16,10 +16,10 @@
  *
  * WHAT IS STORED
  *
- * `preview-notice:v2` in localStorage, holding when the notice was confirmed; its presence is the
+ * `preview-notice:v3` in localStorage, holding when the notice was confirmed; its presence is the
  * answer. The version is in the KEY: when what the build sends, or says about it, changes enough to
  * be said again, the next notice is a new key, and everyone is asked once more. `v2` since the build
- * opened (2026-12-02).
+ * opened (2026-12-02); `v3` since ASSISTANT - what the owner's AI is sent when it asks (2026-12-21).
  *
  * `disclaimer:v1`, the disclaimer's answer, only when DON'T SHOW AGAIN was ticked. Unticked, it
  * holds for this page and the dialog comes back on the next load (operator, 2026-10-28, for every
@@ -37,7 +37,7 @@
 import type { Variant } from '@/lib/domain/variant';
 import { isPreviewBuild } from './owner-sync';
 
-export const NOTICE_KEY = 'preview-notice:v2';
+export const NOTICE_KEY = 'preview-notice:v3';
 export const DISCLAIMER_KEY = 'disclaimer:v1';
 
 let seen = false;

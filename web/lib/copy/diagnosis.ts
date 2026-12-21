@@ -139,7 +139,7 @@ const JA = {
     'unknown-entry': '指している項目が見つかりません。',
   } satisfies Record<Refusal, string>,
   storeFailed: 'この端末に保存できませんでした。記録は画面を閉じるまで残ります。',
-  localOnly: 'この端末の中だけに保存します。どこにも送りません。',
+  localOnly: 'この端末の中だけに保存します。運営者のサーバーには送りません。ASSISTANT をオンにしている間は、あなたの AI が問い合わせたときに読みます。',
   aiStarted: (what: string) => `AI：${what}`,
 };
 
@@ -183,7 +183,7 @@ const EN: typeof JA = {
     'unknown-entry': 'The entry it points at is not in this case.',
   },
   storeFailed: 'Could not save on this device. The case stays until this page is closed.',
-  localOnly: 'Kept on this device only. Nothing is sent anywhere.',
+  localOnly: 'Kept on this device only, and not sent to our server. While ASSISTANT is on, your AI reads it when it asks.',
   aiStarted: (what: string) => `AI: ${what}`,
 };
 

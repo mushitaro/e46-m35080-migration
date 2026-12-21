@@ -6,8 +6,8 @@ simulated cluster only. Read "Not yet measured" before trusting anything it sugg
 TEST mode's third tab, **CASE**, tracks a fault in a cluster on the bench: a lamp that flickers,
 illumination that flickers, a needle that misbehaves, a cluster that restarts or does not answer.
 A person looks, taps and measures; the tool reads, drives and keeps the record. The same record
-is what an assistant will read and add to over the Matrix connector (stage 2, below) — the screen
-does everything without one.
+is what the owner's assistant reads and adds to over the Matrix connector (stage 2, below) — the
+screen does everything without one.
 
 ## What it is, and is not
 
@@ -66,7 +66,11 @@ measurement or an answer can be evidence; a `finding` must list at least one thi
 checked. A case holds no VIN and no chip bytes.
 
 Cases are kept in their own database, apart from the chip records that SYNC uploads, so that a
-case cannot travel that way by accident. **Nothing in a case is sent anywhere.**
+case cannot travel that way by accident. **A case is never sent to our server.** With ASSISTANT on
+(the header's AI switch, a signed-in owner only), the owner's own assistant reads the case when it
+asks, and writes to it; that goes through the Matrix relay, which keeps neither the question nor
+the answer, to the service the owner connected. The privacy policy says the same under its
+assistant section, and was revised before the link was built.
 
 ## The playbooks
 
@@ -120,13 +124,16 @@ met a real cluster.
 6. **The illumination input.** Its pin on X11175 is not confirmed and it is not in the bench
    wiring, so the illumination playbook can only ask how the illumination that is visible looks.
 7. **The connector pins**, as everywhere in TEST ([`BENCH.md`](BENCH.md)).
+8. **The assistant, end to end.** The tools, their rules and the link are tested against stand-ins
+   (a fake socket, a fake relay, the simulated cluster). A real assistant driving a real cluster
+   through the deployed relay has not been watched. The first such session should be PRACTICE.
 
 ## Stages
 
 | Stage | What | State |
 |---|---|---|
 | 1 | The analogue read, WATCH, HOLD, CYCLE, the vocabulary, the case, four playbooks, the store, the report (schema 3, `probed`), the CASE tab, PRACTICE faults | this change |
-| 2 | An assistant over the Matrix connector (`/mcp/works`, tools named `migration_*`): it reads the case and the cluster's state at any time; it drives only after a person has confirmed ON THE BENCH on the screen, it has read back what it will do, and the person has said yes. It cannot write the chip, permit a new cable, or confirm ON THE BENCH — those have no tool. The VIN is never in a tool's answer | the tool table, its rules, the guide and the hello the relay takes are written and tested (`web/lib/assist/`); **nothing can call them yet**. The relay (`matrix-tsunagi`: `migration` as a fourth app of `/mcp/works`) and the platform (`tsunagi-m-platform`: the scopes `migration.read` and `migration.control`) have the change on a branch, not deployed. Still to do, in this order: the privacy policy (what reaches the owner's assistant), then the tab's link to the relay and the glue from the tools to the hooks, then the catalog |
+| 2 | An assistant over the Matrix connector (`/mcp/works`, tools named `migration_*`): it reads the case and the cluster's state at any time; it drives only after a person has confirmed ON THE BENCH on the screen, it has read back what it will do, and the person has said yes. It cannot write the chip, permit a new cable, or confirm ON THE BENCH — those have no tool. The VIN is never in a tool's answer | built: the tool table, its rules, the guide and the hello (`web/lib/assist/`), the glue from the tools to the screen's functions (`bench.ts`), the tab's link to the relay (`bridgeClient.ts`, `functions/api/bridge/`) and the header's AI switch. The relay (`matrix-tsunagi`: `migration` as an app of `/mcp/works`) and the platform (`tsunagi-m-platform`: the scopes `migration.read` and `migration.control`) carry it. **Not yet done on a real cluster with a real assistant end to end** — see "Not yet measured" |
 | 3 | A map of the board: blocks, test points, expected values — per variant and hardware number, from measuring a board, each value with when and how it was measured | the shape of a map and its one rule are written and tested (`web/lib/domain/clusterBoard.ts`); **there is no map**, and the screen does not load one yet |
 
 ### The board map, and SURVEY
@@ -167,9 +174,27 @@ by the tab, and `web/test/assistTools.test.ts` removes each one in turn to see t
 | The VIN stays in the tab | no tool reads the VIN, the odometer or the EEPROM; `compare` answers EQUAL or DIFFERENT; every answer passes `scrub` |
 | Nothing a person must do on the screen | there is no tool that writes the chip, permits a cable, confirms ON THE BENCH, or saves a file |
 
-`hello.ts` is what the tab will say to the relay when it connects: every tool with its scope, the
+`hello.ts` is what the tab says to the relay when it connects: every tool with its scope, the
 guide, and the answer of `migration_capabilities`. The relay answers `migration_guide` itself from
 the guide, so the tab lists no tool of that name.
+
+### The link
+
+ASSISTANT is the header's `AI` switch, in the ACW build, for a signed-in owner, off until they turn
+it on after reading what it sends (`web/components/AiSwitch.tsx`, `web/lib/hooks/useAssistant.ts`).
+
+| Piece | What it does |
+|---|---|
+| `lib/assist/ticket.ts` | asks this origin for a 60-second ticket, through `ownerApi` like every other send: not before the first-run notice is answered, not without a sign-in |
+| `functions/api/bridge/ticket.ts` | mints the ticket (owner, app `migration`, Mainstay, expiry, nonce; HMAC) for an owner only. The key is a Pages secret the platform's CLI installs |
+| `functions/api/bridge/socket.ts` | passes the tab's WebSocket to the relay, for an owner only, without the owner's cookie |
+| `lib/assist/bridgeClient.ts` | the one socket: opened only with a ticket, only on this origin; says hello; answers each call through `callTool`; waits when another device has the assistant |
+| `lib/assist/bench.ts` | the tools' hands: the same hook functions the buttons call. `compare` answers EQUAL / DIFFERENT per chip field and holds no value; `secrets()` lists the VINs the tab knows, for `scrub` |
+
+The relay's grant can only narrow what the tab does: every rule in the table above is checked in
+the tab on every call (`web/test/assistLink.test.ts` removes the owner check, the origin check and
+the `ownerApi` route in turn and sees a test fail). What the assistant did is said on the control
+panel's notice line; while it drives, the line says so and STOP ends it.
 
 Not in the table yet: reconnecting a cable already permitted (the hook opens the browser's port
 picker, which needs a person's click), sounding the gong, and the board map (stage 3).

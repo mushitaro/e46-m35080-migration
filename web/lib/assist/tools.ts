@@ -60,7 +60,8 @@ export type Bench = {
   cycle(gauge: GaugeId, times: number, by: Actor): Promise<ProbeRecord | null>;
   /** Ends whatever is being driven or watched, and the session: lamps off, needles back, 9F. */
   stop(): Promise<void> | void;
-  show(tab: 'bench' | 'checks' | 'case'): void;
+  /** Shows a tab of TEST. False when the screen did not move: CHIP mode, or a chip operation. */
+  show(tab: 'bench' | 'checks' | 'case'): boolean;
   cases: {
     list(): Case[];
     current(): Case | null;
@@ -76,6 +77,7 @@ export type Refused =
   | 'bad-input'
   | 'no-word'
   | 'no-session'
+  | 'not-shown'
   | 'bench-not-confirmed'
   | 'busy'
   | 'no-case'
@@ -387,7 +389,8 @@ export const TOOLS: readonly Tool[] = [
     run: (a, bench) => {
       const tab = oneOf(a.tab, ['bench', 'checks', 'case'] as const);
       if (!tab) return refuse('bad-input', 'tab: bench | checks | case');
-      bench.show(tab);
+      // MODE is a person's: the screen is not moved out of CHIP, or from under a chip operation.
+      if (!bench.show(tab)) return refuse('not-shown', 'The screen did not change. These tabs are in TEST mode; a person switches MODE on the screen, and not while the chip is being read or written.');
       return { ok: true, tab };
     },
   },

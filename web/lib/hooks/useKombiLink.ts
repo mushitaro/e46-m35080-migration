@@ -126,7 +126,14 @@ export function useKombiLink() {
     [],
   );
 
-  const setRun = useCallback((id: CheckId, run: CheckRun) => setRuns((r) => ({ ...r, [id]: run })), []);
+  /* Each check's latest outcome as of this instant, beside the state the screen renders from: a
+     caller between renders (the assistant's tools, lib/assist/bench.ts) reads what a check just
+     did without waiting for React. */
+  const runsRef = useRef<Partial<Record<CheckId, CheckRun>>>({});
+  const setRun = useCallback((id: CheckId, run: CheckRun) => {
+    runsRef.current = { ...runsRef.current, [id]: run };
+    setRuns((r) => ({ ...r, [id]: run }));
+  }, []);
 
   const command = useCallback((next: Partial<Commanded>) => {
     commandedRef.current = { ...commandedRef.current, ...next };
@@ -256,6 +263,7 @@ export function useKombiLink() {
         finishedRef.current = false;
         probeCount.current = 0;
         setRuns({});
+        runsRef.current = {};
         setSessionOpen(true);
         heartbeatRef.current = setInterval(() => void linkRef.current?.keepAlive(), HEARTBEAT_MS);
         setNotice(
@@ -722,6 +730,12 @@ export function useKombiLink() {
     downloadReport(report, reportFilename(valueOf(s.vin), valueOf(s.odometer), new Date(), s.practice));
   }, []);
 
+  /** The session, what holds the line and each check's outcome, as of this instant. */
+  const peek = useCallback(
+    () => ({ session: sessionRef.current, running: runningRef.current, runs: runsRef.current, open: !finishedRef.current }),
+    [],
+  );
+
   const busy = phase === 'connecting' || phase === 'stopping' || running !== null;
 
   return {
@@ -760,6 +774,7 @@ export function useKombiLink() {
     watch,
     endWatch,
     practiceLooks,
+    peek,
   };
 }
 
