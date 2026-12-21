@@ -127,7 +127,30 @@ met a real cluster.
 |---|---|---|
 | 1 | The analogue read, WATCH, HOLD, CYCLE, the vocabulary, the case, four playbooks, the store, the report (schema 3, `probed`), the CASE tab, PRACTICE faults | this change |
 | 2 | An assistant over the Matrix connector (`/mcp/works`, tools named `migration_*`): it reads the case and the cluster's state at any time; it drives only after a person has confirmed ON THE BENCH on the screen, it has read back what it will do, and the person has said yes. It cannot write the chip, permit a new cable, or confirm ON THE BENCH — those have no tool. The VIN is never in a tool's answer | the tool table, its rules and the guide are written and tested (`web/lib/assist/`); **nothing can call them yet**. Still to do, in this order: the privacy policy (what reaches the owner's assistant), the tab's link to the relay and the glue from the tools to the hooks, the relay (`matrix-tsunagi`), the platform (`tsunagi-m-platform`), the plugin, the catalog |
-| 3 | A map of the board: blocks, test points, expected values — per variant and hardware number, from measuring a board, each value with when and how it was measured | not started |
+| 3 | A map of the board: blocks, test points, expected values — per variant and hardware number, from measuring a board, each value with when and how it was measured | the shape of a map and its one rule are written and tested (`web/lib/domain/clusterBoard.ts`); **there is no map**, and the screen does not load one yet |
+
+### The board map, and SURVEY
+
+A finding names a block. Where that block is on the board, and what a healthy one reads there, is
+a **board map** — and none exists. `clusterBoard.ts` holds only the shape of one and the rule that
+keeps a guess out: every point carries the day it was measured, the instrument, and the state the
+board was in; a map with one point that lacks them is refused whole. A map is for one variant and
+one hardware number (from IDENT), holds no VIN, and until the operator decides where maps are kept
+it is a file on the measurer's own machine. A test fails if a map turns up in this repository.
+
+SURVEY is how a map gets made, on a board that works, one point at a time:
+
+1. CONNECT, note the variant and IDENT's hardware number. The supply at a known voltage; nothing
+   driven. That is the `state` every point records.
+2. Start where the supply enters: the connector's supply and ground pins (unverified pins — see
+   [`BENCH.md`](BENCH.md)), then whatever the supply feeds first.
+3. For each point: say what it is in your own words, measure it, and write down the value, the
+   unit, the day and the meter. One block at a time.
+4. A point you are not sure of is left out. A map with five points that were measured is worth
+   more than one with fifty that were read off a photo.
+
+An assistant can help here — a photo of the board shown to it in the chat, what to measure next —
+but the app sends no photo, and what goes in the map is what the meter said.
 
 ### The assistant's tools
 
