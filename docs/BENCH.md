@@ -177,6 +177,25 @@ Each step says what to do and how you know it is done.
 - With no CAN partners on the bench, some warning lamps may stay lit. That is the bench, not a
   fault; TEST's lamp check lights each lamp on command and asks whether you saw it.
 
+## Provoking a fault
+
+CASE ([`DIAGNOSIS.md`](DIAGNOSIS.md)) asks what you were doing when something moved. The tool only
+records the tick; these are the limits, and none of them is enforced by anything but you.
+
+- **Tap**: a fingertip or the plastic end of a pen, lightly, on the board and near the connector.
+  Nothing metal, nothing that can bridge two pins. A fault that needs a hard knock to show is not
+  one to chase this way.
+- **Flex**: move the plug and its wires gently by hand. Do not bend the board.
+- **Supply low / high**: stay within what the car itself gives the cluster — about 9 V to 15 V —
+  and change it slowly. Below about 9 V a healthy cluster may reset; that is not a finding.
+  Never above 16 V. The fuse stays in.
+- **Warm / cold**: room air, or a hair dryer on low held well back. No heat gun, no freeze
+  spray: thermal shock cracks joints and makes condensation, which adds faults.
+- One condition at a time, and say which. A watch with two things ticked cannot tell them apart.
+
+These limits are ordinary bench practice, written down here; they have not been tested against
+this cluster.
+
 ## What the first bench session confirms
 
 Everything TEST sends is read out of BMW's own tester logic (the KOMBI46 / KOMBI46R SGBDs and the
@@ -194,3 +213,5 @@ settles, in this order:
 5. The needles, the lamps (each bit against the lamp that lit) and the gong.
 6. The EEPROM read: how the cluster's word addresses land on the chip's byte addresses. The app
    assumes word *w* is chip bytes 2*w* and 2*w*+1, and says so wherever it compares.
+7. The analogue read (`0B 0A`): whether the cluster answers it, and which byte follows the supply
+   when the bench voltage is changed ([`DIAGNOSIS.md`](DIAGNOSIS.md), "Not yet measured").

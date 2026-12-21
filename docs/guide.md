@@ -55,8 +55,9 @@ SAVE EDITED. WRITE CHIP appears only after the hub has taken you through CONNECT
 BACKUP — from REWRITE itself, so a file opened there stays open while the chip is read.
 
 **TEST** *(experimental)* — the chip back in its cluster, the cluster on the desk, over the
-K+DCAN cable: **BENCH** (the wiring, the parts, the procedure) and **CHECKS** (ask it and see what
-it answers, move its needles and lamps).
+K+DCAN cable: **BENCH** (the wiring, the parts, the procedure), **CHECKS** (ask it and see what
+it answers, move its needles and lamps) and **CASE** (track a fault down from its symptom to a
+part of the board).
 
 After a read the tool says **which job this chip allows** rather than leaving you
 to work it out: a donor below your target can simply be raised (no new chip), one
@@ -203,6 +204,18 @@ only the listed telegrams, at their exact length for the variant; anything that 
 lights a lamp or makes a sound waits for the variant (read from IDENT) and for you to confirm the
 cluster is on the bench (ON THE BENCH, just above NEEDLES in CHECKS); needles stay within 10–90° and move at most 10° a step. There is no code
 at all for the telegrams that would write to the cluster.
+
+### CASE — tracking a fault down
+
+CASE takes a symptom (a warning lamp or the illumination flickering, a needle misbehaving,
+restarts or no answer) through a playbook's steps: hold a lamp lit or sweep a needle and say how
+it looked, watch the inputs and the cluster's own analogue values for a while — hands off, then
+while tapping the board — and measure the supply. From what is in the record it suggests a block
+(the supply, the connector, one lamp's circuit, one needle's movement, the car's side) with the
+entries it rests on and what was not checked; a person keeps a suggestion as a finding or does
+not. It adds one read (`0B 0A`, the analogue block, KOMBI46 / KOMBI46R) and no other telegram:
+holding, sweeping and watching are the checks' own requests, through the same gate. Cases stay on
+the device. The design, the rules, and what has not been measured: [`docs/DIAGNOSIS.md`](DIAGNOSIS.md).
 
 ## Hardware
 

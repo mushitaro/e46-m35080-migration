@@ -1,10 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Unplug, FileCode, ChevronRight } from 'lucide-react';
 
 import { useM35080Link, type WriteJob } from '@/lib/hooks/useM35080Link';
 import { useKombiLink } from '@/lib/hooks/useKombiLink';
+import { useCases } from '@/lib/hooks/useCases';
+import { practiceFault } from '@/lib/diagnosis/practice';
 import { Tabs, type TabDef } from '@/components/Tabs';
 import { Hub, SubActionRow, NoticeLine, type HubConfig, type SubAction } from '@/components/Hub';
 import { StatusRow, type LedState } from '@/components/StatusLED';
@@ -24,6 +26,7 @@ import { AddressPanel } from '@/components/panels/AddressPanel';
 import { RewritePanel, jobRefusalText, type SourceKind } from '@/components/panels/RewritePanel';
 import { CodingPanel, type DonorState } from '@/components/panels/CodingPanel';
 import { BenchPanel, ChecksPanel } from '@/components/panels/TestPanel';
+import { CasePanel, type PracticeChoice } from '@/components/panels/CasePanel';
 import { GUIDE_STEPS, type GuideStepId } from '@/components/AssemblyGuide';
 import { ClusterBenchDiagram } from '@/components/ClusterBenchDiagram';
 import { BENCH_STEPS, type BenchStepId } from '@/components/ClusterBenchGuide';
@@ -120,6 +123,8 @@ export default function Page() {
   /* The K+DCAN cable to a cluster on the bench: TEST mode's link. Independent of the bridge - two
      cables to two different things - and never acted on from CHIP mode (lib/hub/owner.ts). */
   const kombi = useKombiLink();
+  /* CASE: the faults being tracked down, kept on this device (lib/diagnosis). */
+  const cases = useCases();
 
   /* Whether this render may draw non-stable surfaces. A release always says
      false; in preview the badge can force it false too. */
@@ -144,6 +149,21 @@ export default function Page() {
   /* What the NEXT connect will talk to. The reader's value: connecting does
      not clear it, and only the reader unticks it. */
   const [practiceIntent, setPracticeIntent] = useState(false);
+  /* PRACTICE in TEST: which cluster is simulated and what is wrong with it. Chosen in CASE before
+     CONNECT; a KOMBI46 with nothing wrong until then, as it always was. */
+  const [practiceChoice, setPracticeChoice] = useState<PracticeChoice>({ variant: 'KOMBI46', fault: 'none' });
+
+  /* A CONNECT that failed while a case is in hand is evidence for it - where the line went quiet
+     is the first fork of "it does not respond" - whichever tab the reader was on when it failed.
+     Only a failure that happens now: one from before the case was opened is not about it. */
+  const { add: addToCase, peek: caseInHand } = cases;
+  const recordedFailure = useRef(kombi.connectFailure);
+  useEffect(() => {
+    const failure = kombi.connectFailure;
+    if (failure === recordedFailure.current) return;
+    recordedFailure.current = failure;
+    if (failure && caseInHand()) addToCase({ kind: 'link', code: failure.code, silence: failure.silence ?? null });
+  }, [kombi.connectFailure, addToCase, caseInHand]);
 
   /* REWRITE - the job: where the data comes from, the odometer, the VIN, the coding. */
   const [sourceKind, setSourceKind] = useState<SourceKind>('chip');
@@ -247,7 +267,7 @@ export default function Page() {
      anyone else no request is made, and CODING opens a file of the reader's own. */
   const codingRef = useRefData('kombi-coding', codingVisible && (step === 'rewrite' || practiceIntent));
   /* TEST's lamp, output and input names: the same way, the first time CHECKS opens. */
-  const namesRef = useRefData('kombi-names', step === 'checks');
+  const namesRef = useRefData('kombi-names', step === 'checks' || step === 'case');
   const codingDoc = codingRef.state?.ok ? codingRef.state.doc : null;
 
   /* The job without its odometer and its coding - the source, the bytes and the VIN - shared by the
@@ -413,6 +433,7 @@ export default function Page() {
     records: CHROME.tab.records,
     bench: CHROME.tab.bench,
     checks: CHROME.tab.checks,
+    case: CHROME.tab.case,
   };
 
   const tabs: TabDef<StepId>[] = MODE_STEPS[mode]
@@ -497,7 +518,11 @@ export default function Page() {
           sessionOpen: kombi.sessionOpen,
           act: {
             // Straight from the click: the port picker opens only inside a user gesture.
-            connect: () => void kombi.connect(practiceIntent ? 'practice' : 'serial', reference),
+            connect: () =>
+              void kombi.connect(practiceIntent ? 'practice' : 'serial', reference, {
+                variant: practiceChoice.variant,
+                fault: practiceFault(practiceChoice.fault, practiceChoice.variant),
+              }),
             stop: () => void kombi.stop(),
             saveReport: kombi.saveReport,
           },
@@ -775,6 +800,18 @@ export default function Page() {
             onOpenNames={(file) => void namesRef.openFile(file)}
           />
         );
+      case 'case':
+        return (
+          <CasePanel
+            kombi={kombi}
+            cases={cases}
+            practiceIntent={practiceIntent}
+            practice={practiceChoice}
+            onPractice={setPracticeChoice}
+            lang={lang}
+            namesLoad={namesRef.state}
+          />
+        );
       default: {
         const unreachable: never = step;
         return unreachable;
@@ -917,7 +954,10 @@ export default function Page() {
             onBenchWire={setBenchWire}
           />
         );
+      /* CASE drives the same cluster the checks do, so the instrument beside it is the same one:
+         what this tool has commanded. */
       case 'checks':
+      case 'case':
         return (
           <div className="h-full px-5 py-4">
             <ClusterDiagram variant={kombi.session?.variant ?? null} commanded={kombi.commanded} stepping={kombi.stepping} />

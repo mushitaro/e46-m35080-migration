@@ -39,6 +39,7 @@ describe('the report file', () => {
     inputs: null,
     eeprom: null,
     items: [],
+    probes: [],
     released: null,
     telegrams: [],
     ...over,
@@ -121,7 +122,7 @@ describe('the TEST hub', () => {
 describe('which link a tab speaks for', () => {
   it("gives every tab its mode's link: TEST's tabs the cluster, CHIP's the bridge", () => {
     const ids = deriveSteps({ connected: false, hasImage: false, chipBlank: false, odometerKm: null }).map((s) => s.id);
-    for (const id of ids) expect(linkOwnerOf(id)).toBe(id === 'bench' || id === 'checks' ? 'cluster' : 'bridge');
+    for (const id of ids) expect(linkOwnerOf(id)).toBe(id === 'case' || id === 'bench' || id === 'checks' ? 'cluster' : 'bridge');
   });
 });
 

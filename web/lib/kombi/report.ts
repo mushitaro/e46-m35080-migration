@@ -16,6 +16,7 @@ import { BENCH_PINOUT } from '@/lib/domain/clusterBench';
 import { compareReads, type EepromRead, type ItemResult, type Reference } from './checks';
 import type { Decoded, Ident, PortValue } from './decode';
 import type { SentRecord } from './kombiLink';
+import type { ProbeRecord } from './probe';
 import { WORD_MAPPING_HYPOTHESIS, type KombiVariant } from './protocol';
 
 export type SessionEnd =
@@ -48,6 +49,8 @@ export type TestSession = {
   inputs: PortValue[] | null;
   eeprom: EepromRead | null;
   items: ItemResult[];
+  /** What a diagnosis asked beside the checks, in order, failures included (probe.ts). */
+  probes: ProbeRecord[];
   /** After STOP: did the needles and lamps go back to the cluster's own? The reader's answer. */
   released: 'returned' | 'not-returned' | null;
   telegrams: readonly SentRecord[];
@@ -68,7 +71,9 @@ export function buildReport(s: TestSession) {
   // Heartbeats are counted, not listed: at one every two seconds they would bury the rest.
   const beats = s.telegrams.filter((t) => t.kind === 'keep-alive');
   return {
-    schema: 2 as const,
+    /* 3: `probed` added - the analogue reads, watches, holds and cycles of a diagnosis (probe.ts).
+       Everything a schema-2 reader knows is where it was. */
+    schema: 3 as const,
     tool: 'E46 M35080 /// MIGRATION - TEST',
     practice: s.practice,
     startedAt: iso(s.startedAt),
@@ -99,6 +104,7 @@ export function buildReport(s: TestSession) {
     // Only with a chip image to hold the reads against; without one there is nothing to compare.
     compared: s.reference ? compareReads(s, s.reference) : null,
     driven: s.items,
+    probed: s.probes.map((p) => ({ ...p, at: iso(p.at) })),
     released: s.released,
     telegrams: s.telegrams
       .filter((t) => t.kind !== 'keep-alive')

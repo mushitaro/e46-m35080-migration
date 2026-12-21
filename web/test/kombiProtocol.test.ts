@@ -101,6 +101,7 @@ describe('what is never built', () => {
       reads.readVin(),
       reads.readOdometer(),
       reads.readFaults(),
+      reads.readAnalog(),
       reads.keepAlive(),
       reads.endSession(),
       drives.soundGong(),
@@ -127,7 +128,7 @@ describe('what is never built', () => {
 
   it('the builder modules export builders and nothing that takes raw bytes', () => {
     expect(Object.keys(reads).sort()).toEqual(
-      ['endSession', 'keepAlive', 'readEeprom', 'readFaults', 'readIdent', 'readInputs', 'readOdometer', 'readVin'].sort(),
+      ['endSession', 'keepAlive', 'readAnalog', 'readEeprom', 'readFaults', 'readIdent', 'readInputs', 'readOdometer', 'readVin'].sort(),
     );
     expect(Object.keys(drives).sort()).toEqual(
       ['lampsOff', 'oneLamp', 'setLamps', 'setNeedle', 'setOutputs', 'soundGong', 'soundPiezo'].sort(),

@@ -16,7 +16,8 @@
 メータ内の M35080 EEPROM を読み書きし、別の個体へ移すツール。Arduino UNO を USB CDC 越しの
 SPI ブリッジとして使う。`web/` がアプリ、`firmware/m35080_bridge/` がブリッジ、
 `.diagnostics/` にチップの基準値と探索スクリプト。チップを戻したメータは、K+DCAN ケーブルで
-DS2 越しに机上で確かめる（TEST）。
+DS2 越しに机上で確かめる（TEST）。同じ机上で、症状から基板のどの部分かまで故障を切り分ける
+（TEST の CASE。設計と、測っていないことは `docs/DIAGNOSIS.md`）。
 
 ## 参照するスキル
 
@@ -52,7 +53,11 @@ DS2 越しに机上で確かめる（TEST）。
 - **書く計画も一つだけ**：REWRITE のジョブ（`web/lib/domain/job.ts` の `planJob`）。SOURCE（チップ / ファイル）→ BYTES（HEX で手で変えたバイト。変えてよいバイトは `byteEdits.ts` の `byteLock`）→ VIN → コーディング → 走行距離（WRINC、チップのみ）の順に 1 つの計画にし、確認 1 回・書き込み 1 回。チップ無しでは SAVE EDITED（`savedImage`）でファイルにして後で書く。書き込む処理を増やすときは、別のタブや別の計画を作らずジョブの一部にする（INSPECT もこうして REWRITE に入った）。
 - **メータへ送ってよいかを決めるのは `web/lib/kombi/runGate.ts` の `mayRun` だけ**。許可リスト・長さの完全一致・バリアントとベンチ確認の門・針の範囲と 1 歩の上限はここにある。送らない要求（05 / 07 / 0F / 12 など）は builder そのものを作らない。
 - **番地の意味は `web/lib/domain/layout.ts`**（数値とアドレスだけ）。late layout はチェックサムで判定し、そうでないイメージには番地の意味を当てはめない。範囲を広げるときは、実チップでの測定（`layoutEvidence` / `ncsEvidence`）を先に。コーディングの門と測定値は `docs/CODING.md`。
-- TEST モードと REWRITE の CODING 欄は experimental（`web/lib/domain/features.ts` に理由）。昇格は運営者の判断。
+- **CASE（故障の切り分け）は、メータへの道を増やさない。**HOLD・CYCLE・WATCH（`web/lib/kombi/hold.ts`・`watch.ts`）は `KombiLink` の今ある関数を呼ぶだけで、テレグラムを自分で組まない。足した読み取りはアナログ（`0B 0A`、KOMBI46 / KOMBI46R）一つ。HOLD は必ず消灯で終わり、STOP（9F）の後には何も送らない。一度に動かすのは一つ、最長 60 秒。
+- **CASE の記録は足すだけで、入口は `web/lib/diagnosis/case.ts` の `append` 一つ**。所見は根拠（読み取り・見た結果・測定）と「確かめていないこと」を必ず持つ。提案（`assess.ts`）を所見にするのは人。記録は別の IndexedDB（`m35080-cases`）に置き、SYNC の道（`m35080-odo`）に載せない。**どこにも送らない**。送るようにするときは、プライバシーポリシーが先。
+- **推測を実測の顔で出さない。**アナログの各バイトの意味、KOMBIR40 のアナログ、故障メモリの並び、基板の部品の位置と測定点は、まだ測っていない（`docs/DIAGNOSIS.md` の「Not yet measured」）。測るまでは位置（`A0`…）と生のバイトで見せ、名前や期待値を書かない。
+- **AI の道具（Matrix、`migration_*`）はまだ無い**（段 2）。作るときの決まり（運営者、2026-12-21）：読むのは AI がいつでも。動かすのは、人が画面で ON THE BENCH を確かめた後、AI が読み返し、人の「いいよ」を待ってから。止めるのは誰でもいつでも。チップへの書き込み、新しいケーブルの許可、ON THE BENCH の確認は道具にしない。道具の答えに VIN を入れない。道具は画面のボタンと同じフックの関数を呼ぶ。
+- TEST モード（CASE を含む）と REWRITE の CODING 欄は experimental（`web/lib/domain/features.ts` に理由）。昇格は運営者の判断。
 
 ## 検査列
 

@@ -3,7 +3,8 @@
  *
  *   CHIP  the M35080 off its board, on the UNO: SETUP, READ, REWRITE (the job - source, bytes,
  *         VIN, coding, odometer - in one write, or saved to a file to write later), RECORDS
- *   TEST  the cluster with its chip back in, on the bench over the K+DCAN cable: BENCH, CHECKS
+ *   TEST  the cluster with its chip back in, on the bench over the K+DCAN cable: BENCH, CHECKS,
+ *         and CASE - a fault tracked down from its symptom to a part of the board
  *
  * The same shape as TUNER's VE / IDLE: the mode chooses the tabs AND their order, and a corner in
  * the hub panel changes it (components/ModeCorner.tsx). The two modes are two different things on
@@ -24,7 +25,7 @@ export const MODES: readonly AppMode[] = ['chip', 'test'];
 /** Each mode's tabs, in the order the job is done. */
 export const MODE_STEPS: Record<AppMode, readonly StepId[]> = {
   chip: ['setup', 'read', 'rewrite', 'records'],
-  test: ['bench', 'checks'],
+  test: ['bench', 'checks', 'case'],
 };
 
 /** The mode a tab belongs to. Every tab has exactly one (test/modes.test.ts). */

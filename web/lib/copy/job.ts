@@ -93,7 +93,7 @@ const JA = {
     caption: 'いま何を相手にしているか',
     produces: {
       chip: 'チップ（UNO）: 読む、バックアップ、書く — 走行距離・VIN・コーディングを 1 回で',
-      test: 'メータ（K+DCAN）: ベンチの配線、照合、針とランプ',
+      test: 'メータ（K+DCAN）: ベンチの配線、照合、針とランプ、故障の切り分け',
     } satisfies Record<AppMode, string>,
     lock: {
       busy: 'チップを読み書きしている最中です。終わるまで切り替えられません。',
@@ -177,7 +177,7 @@ const EN: typeof JA = {
     caption: 'What the tool is working on',
     produces: {
       chip: 'The chip (UNO): read, back up, write - odometer, VIN and coding in one',
-      test: 'The cluster (K+DCAN): the bench wiring, comparisons, needles and lamps',
+      test: 'The cluster (K+DCAN): the bench wiring, comparisons, needles and lamps, tracking a fault down',
     },
     lock: {
       busy: 'The chip is being read or written. The mode can change when it is done.',

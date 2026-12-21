@@ -25,6 +25,7 @@
 import {
   AIF_ODOMETER,
   AIF_VIN,
+  ANALOG_BLOCK,
   Drive,
   EEPROM_MAX_WORDS,
   EEPROM_WORD_LIMIT,
@@ -58,6 +59,7 @@ export type RequestKind =
   | 'odometer'
   | 'faults'
   | 'inputs'
+  | 'analog'
   | 'eeprom'
   | 'needle'
   | 'lamps'
@@ -201,6 +203,9 @@ const RULES: readonly Rule[] = [
     length: { KOMBI46: 1 + INPUT_PORTS_46.length, KOMBI46R: 3, KOMBIR40: 1 + INPUT_PORTS_46.length },
     check: checkInputs,
   },
+  // The analogue block, as both E46 SGBDs send it. Not on a KOMBIR40's list: nothing has shown
+  // what its SGBD sends for it, and a read this tool has no evidence for is not sent.
+  { kind: 'analog', cls: 'read', control: KombiControl.READ_INPUTS, prefix: [ANALOG_BLOCK], length: E46(1) },
   {
     kind: 'eeprom',
     cls: 'read',

@@ -22,7 +22,16 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { WebSerialTransport, getSerial, isDs2Error, toHex, type SerialPortLike } from '@tsunagi/ds2-core';
 import { KombiGateError, KombiLink, type LineSilence } from '@/lib/kombi/kombiLink';
 import { lampBits, OUTPUT_PORT_MASK, type GaugeId, type KombiVariant } from '@/lib/kombi/protocol';
-import { practiceKombiOptions, simulatedKombiPort } from '@/lib/kombi/simulatedKombi';
+import {
+  practiceKombiOptions,
+  simulatedKombiPort,
+  type Looks,
+  type SimulatedFault,
+  type SimulatedKombi,
+} from '@/lib/kombi/simulatedKombi';
+import { cycleNeedle, holdBytes, holdLamps, holdMs, type HoldTarget } from '@/lib/kombi/hold';
+import { probeId, type Actor, type Driving, type ProbeKind, type ProbeRecord, type Watching } from '@/lib/kombi/probe';
+import { runWatch, watchPlan, watchSources, type WatchPlan } from '@/lib/kombi/watch';
 import { isArduinoPort } from '@/lib/kombi/ports';
 import {
   eepromReadRange,
@@ -57,6 +66,9 @@ export type Commanded = {
   outputs: number | null;
 };
 
+/** What PRACTICE's cluster is: which variant answers, and what is wrong with it (nothing, unless said). */
+export type PracticeSetup = { variant?: KombiVariant; fault?: SimulatedFault | null };
+
 /** A CONNECT the cluster did not answer: the error's code and, for a timeout, where the line went quiet. */
 export type ConnectFailure = { code: string; silence: LineSilence | null };
 
@@ -77,9 +89,11 @@ export function useKombiLink() {
   const [notice, setNotice] = useState<string | null>(null);
   const [connectFailure, setConnectFailure] = useState<ConnectFailure | null>(null);
   const [runs, setRuns] = useState<Partial<Record<CheckId, CheckRun>>>({});
-  const [running, setRunning] = useState<CheckId | null>(null);
+  const [running, setRunning] = useState<CheckId | ProbeKind | null>(null);
   const [stepping, setStepping] = useState<Stepping>(null);
   const [live, setLive] = useState(false);
+  const [driving, setDriving] = useState<Driving | null>(null);
+  const [watching, setWatching] = useState<Watching | null>(null);
   const [sessionOpen, setSessionOpen] = useState(false);
   const [, bump] = useReducer((n: number) => n + 1, 0);
 
@@ -89,8 +103,13 @@ export function useKombiLink() {
   const commandedRef = useRef<Commanded>(NO_COMMAND);
   const cancelRef = useRef(false);
   const liveRef = useRef(false);
-  const runningRef = useRef<CheckId | null>(null);
+  const runningRef = useRef<CheckId | ProbeKind | null>(null);
   const finishedRef = useRef(true);
+  /** A watch runs beside the checks, like LIVE: its own flag, so ending it ends nothing else. */
+  const watchRef = useRef<{ cancelled: boolean } | null>(null);
+  /** PRACTICE's cluster, kept so the screen can say what a person would be seeing. Null on a real one. */
+  const simRef = useRef<SimulatedKombi | null>(null);
+  const probeCount = useRef(0);
   const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   /* A cable on a cluster counts as busy for the service worker, like the bridge does. */
@@ -123,6 +142,7 @@ export function useKombiLink() {
       cancelRef.current = true;
       liveRef.current = false;
       setLive(false);
+      if (watchRef.current) watchRef.current.cancelled = true;
       if (heartbeatRef.current) clearInterval(heartbeatRef.current);
       heartbeatRef.current = null;
       setPhase('stopping');
@@ -174,14 +194,17 @@ export function useKombiLink() {
    * nothing - every check runs either way (setReference changes it later).
    */
   const connect = useCallback(
-    async (mode: 'serial' | 'practice', reference: Reference | null, practiceVariant: KombiVariant = 'KOMBI46') => {
+    async (mode: 'serial' | 'practice', reference: Reference | null, practiceSetup: PracticeSetup = {}) => {
       setError(null);
       setNotice(null);
       setConnectFailure(null);
       let port: SerialPortLike;
       let requestPort: () => Promise<SerialPortLike>;
       if (mode === 'practice') {
-        const sim = simulatedKombiPort(practiceKombiOptions(practiceVariant, reference?.image ?? presetImage('late')));
+        const sim = simulatedKombiPort(
+          practiceKombiOptions(practiceSetup.variant ?? 'KOMBI46', reference?.image ?? presetImage('late'), practiceSetup.fault ?? null),
+        );
+        simRef.current = sim.kombi;
         requestPort = sim.requestPort;
       } else {
         const serial = getSerial();
@@ -198,6 +221,7 @@ export function useKombiLink() {
           setError(tc().unoRefused);
           return;
         }
+        simRef.current = null;
         requestPort = async () => port;
       }
 
@@ -223,12 +247,14 @@ export function useKombiLink() {
           inputs: null,
           eeprom: null,
           items: [],
+          probes: [],
           released: null,
           telegrams: link.sent,
         };
         commandedRef.current = NO_COMMAND;
         cancelRef.current = false;
         finishedRef.current = false;
+        probeCount.current = 0;
         setRuns({});
         setSessionOpen(true);
         heartbeatRef.current = setInterval(() => void linkRef.current?.keepAlive(), HEARTBEAT_MS);
@@ -262,6 +288,7 @@ export function useKombiLink() {
       /* already gone */
     }
     linkRef.current = null;
+    simRef.current = null;
     setPhase('disconnected');
     setPractice(false);
     setRunning(null);
@@ -495,6 +522,162 @@ export function useKombiLink() {
     [exclusive, stepping],
   );
 
+  /* ---------------------------------- probes ---------------------------------- */
+
+  /*
+   * What a diagnosis asks, beside the checks (lib/kombi/probe.ts). Each resolves with its record -
+   * kept in the session whether it worked or not - so the screen and the assistant's tools get the
+   * same answer from the same call. None of them builds a telegram: they call the link, and the
+   * link asks the gate.
+   */
+
+  const keep = (record: ProbeRecord): ProbeRecord => {
+    const s = sessionRef.current;
+    if (s) sessionRef.current = { ...s, probes: [...s.probes, record] };
+    bump();
+    return record;
+  };
+
+  const nextProbe = () => ({ id: probeId((probeCount.current += 1)), at: Date.now() });
+
+  /** A probe's failure as a record; the cable going is still the session's to end. */
+  const probeFailed = (kind: ProbeKind, what: string, e: unknown): ProbeRecord => {
+    const code = isDs2Error(e) ? e.code : e instanceof Error ? e.name : 'unknown';
+    const message = e instanceof Error ? e.message : String(e);
+    const refused = e instanceof KombiGateError ? e.reason : null;
+    if (FATAL.has(code)) void finish('failed', e);
+    return keep({ ...nextProbe(), kind, ok: false, what, failure: { code, message, refused } });
+  };
+
+  /** One drive or read at a time, shared with the checks: null when something else holds the line. */
+  const probing = async (kind: ProbeKind, work: (link: KombiLink) => Promise<ProbeRecord>): Promise<ProbeRecord | null> => {
+    const link = linkRef.current;
+    if (!link || runningRef.current || finishedRef.current || stepping) return null;
+    runningRef.current = kind;
+    setRunning(kind);
+    try {
+      return await work(link);
+    } finally {
+      runningRef.current = null;
+      setRunning(null);
+      setDriving(null);
+      bump();
+    }
+  };
+
+  /** The analogue block, once. */
+  const readAnalog = useCallback(
+    () =>
+      probing('analog', async (link) => {
+        try {
+          const d = await link.readAnalog();
+          if (!d.ok) return keep({ ...nextProbe(), kind: 'analog', ok: false, what: 'analog', failure: { code: `unreadable:${d.reason}`, message: '', refused: null } });
+          return keep({ ...nextProbe(), kind: 'analog', ok: true, bytes: toHex(d.value).toUpperCase() });
+        } catch (e) {
+          return probeFailed('analog', 'analog', e);
+        }
+      }),
+    [stepping],
+  );
+
+  /**
+   * A lamp, or every lamp, held on for a bounded time and then put out (lib/kombi/hold.ts). ON THE
+   * BENCH is the gate's to ask for; a hold never confirms it.
+   */
+  const hold = useCallback(
+    (target: HoldTarget, durationMs: number | undefined, by: Actor = 'screen') => {
+      const key = target.kind === 'lamp' ? lampKey(target.byte, target.bit) : 'all-lamps';
+      return probing('hold', async (link) => {
+        cancelRef.current = false;
+        try {
+          const result = await holdLamps(link, target, {
+            durationMs,
+            cancelled: () => cancelRef.current,
+            sessionEnded: () => finishedRef.current,
+            onLit: () => {
+              setDriving({ kind: 'hold', target: key, startedAt: Date.now(), durationMs: holdMs(durationMs), by });
+              command({ lamps: holdBytes(link.variant ?? 'KOMBI46', target) });
+            },
+          });
+          command({ lamps: null });
+          return keep({ ...nextProbe(), kind: 'hold', ok: true, target: key, result });
+        } catch (e) {
+          command({ lamps: null });
+          return probeFailed('hold', key, e);
+        }
+      });
+    },
+    [command, stepping],
+  );
+
+  /** One needle up and back, several times. It stays at rest, held, until STOP gives it back. */
+  const cycle = useCallback(
+    (gauge: GaugeId, times: number, by: Actor = 'screen') =>
+      probing('cycle', async (link) => {
+        cancelRef.current = false;
+        setDriving({ kind: 'cycle', gauge, sweep: 1, times, by });
+        try {
+          const result = await cycleNeedle(link, gauge, times, {
+            cancelled: () => cancelRef.current,
+            onStep: (d, sweep) => {
+              command({ needles: { ...commandedRef.current.needles, [gauge]: d } });
+              setDriving({ kind: 'cycle', gauge, sweep, times, by });
+            },
+          });
+          return keep({ ...nextProbe(), kind: 'cycle', ok: true, gauge, result });
+        } catch (e) {
+          return probeFailed('cycle', gauge, e);
+        }
+      }),
+    [command, stepping],
+  );
+
+  /** Ends the hold or the cycle in progress - not the session. STOP still ends everything. */
+  const endDrive = useCallback(() => {
+    if (runningRef.current === 'hold' || runningRef.current === 'cycle') cancelRef.current = true;
+  }, []);
+
+  /**
+   * Repeats the allowed reads for a bounded time and says what moved (lib/kombi/watch.ts). Runs
+   * beside a hold - that is what it is for - and skips a round while a telegram is on the wire.
+   * LIVE is turned off for its length: two loops reading the same ports would halve each other.
+   */
+  const watch = useCallback(
+    async (want: Partial<WatchPlan> = {}, by: Actor = 'screen'): Promise<ProbeRecord | null> => {
+      const link = linkRef.current;
+      if (!link || finishedRef.current || watchRef.current) return null;
+      const plan = watchPlan(want, watchSources(link.gateContext));
+      const flag = { cancelled: false };
+      watchRef.current = flag;
+      liveRef.current = false;
+      setLive(false);
+      const started: Watching = { startedAt: Date.now(), plan, rounds: 0, by };
+      setWatching(started);
+      try {
+        const summary = await runWatch(link, plan, {
+          cancelled: () => flag.cancelled,
+          busy: () => link.isBusy,
+          onRound: (rounds) => setWatching({ ...started, rounds }),
+        });
+        if (summary.inputs) patchSession({ inputs: summary.inputs.last });
+        return keep({ ...nextProbe(), kind: 'watch', ok: true, plan, summary });
+      } catch (e) {
+        return probeFailed('watch', plan.sources.join('+'), e);
+      } finally {
+        watchRef.current = null;
+        setWatching(null);
+      }
+    },
+    [],
+  );
+
+  const endWatch = useCallback(() => {
+    if (watchRef.current) watchRef.current.cancelled = true;
+  }, []);
+
+  /** PRACTICE only: what a person at the bench would be seeing right now. Null on a real cluster. */
+  const practiceLooks = useCallback((): Looks | null => simRef.current?.looks() ?? null, []);
+
   /** After STOP: did the cluster take everything back? */
   const release = useCallback((answer: 'returned' | 'not-returned') => {
     if (sessionRef.current) sessionRef.current = { ...sessionRef.current, released: answer };
@@ -552,6 +735,8 @@ export function useKombiLink() {
     runs,
     stepping,
     live,
+    driving,
+    watching,
     sessionOpen,
     session: sessionRef.current,
     commanded: commandedRef.current,
@@ -568,6 +753,13 @@ export function useKombiLink() {
     release,
     toggleLive,
     saveReport,
+    readAnalog,
+    hold,
+    cycle,
+    endDrive,
+    watch,
+    endWatch,
+    practiceLooks,
   };
 }
 

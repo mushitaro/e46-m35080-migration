@@ -133,6 +133,24 @@ export function decodeInputs(variant: KombiVariant, replies: readonly Uint8Array
   return { ok: true, value: INPUT_PORTS_46R.map((port, i) => ({ port, value: replies[i]?.[0] ?? 0 })) };
 }
 
+/** `P3.b2`, `PD.b0` - an input bit by its port (hex) and bit, the key the names, a watch and a report use. */
+export const inputKey = (port: number, bit: number) => `P${port.toString(16).toUpperCase()}.b${bit}`;
+
+/* --------------------------------- analogue -------------------------------- */
+
+/**
+ * The analogue block, as the bytes the cluster sent. Where each channel sits in them and how it
+ * scales has not been measured on a cluster, and this tool will not guess: a byte is shown as
+ * `A3`, and a watch (watch.ts) says which bytes MOVED - which is what a fault that comes and goes
+ * needs first. A reply with no bytes is named as short rather than read as "all zero".
+ */
+export function decodeAnalog(payload: Uint8Array): Decoded<Uint8Array> {
+  return payload.length < 1 ? fail('short', payload) : { ok: true, value: Uint8Array.from(payload) };
+}
+
+/** `A0`, `A1` ... - an analogue byte by its position in the reply, the key a report and a case use. */
+export const analogKey = (index: number) => `A${index}`;
+
 /* --------------------------------- faults --------------------------------- */
 
 /**

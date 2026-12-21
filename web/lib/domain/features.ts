@@ -102,6 +102,16 @@ export const FEATURES: Feature[] = [
       'Not yet run on a real cluster. Every telegram and the variant rule are read out of the SGBDs, and the X11175 pin numbers come from one public pinout - none of it measured (docs/BENCH.md). Promote after the first bench session confirms them.',
   },
   {
+    /* CASE: bench diagnosis - a symptom, the playbook's steps (hold, cycle, watch, look, measure),
+       the evidence, and a finding that names a block (lib/diagnosis, docs/DIAGNOSIS.md). It drives
+       the cluster only through the same link and the same gate as CHECKS. */
+    id: 'cluster-diagnosis',
+    stage: 'experimental',
+    surfaces: ['case'],
+    reason:
+      'Run against a simulated cluster only. No real cluster has been watched or held with it: the analogue read is unmeasured (which byte is what, and whether a KOMBIR40 has one), and the rules that turn evidence into a block are bench reasoning, not yet checked against a board with a known fault (docs/DIAGNOSIS.md, "Not yet measured"). Promote after bench sessions have.',
+  },
+  {
     id: 'records',
     stage: 'stable',
     surfaces: ['records'],

@@ -70,6 +70,13 @@ export const FAULTS_ALL = 0x01;
 export const SEGMENT_EEPROM = 0x03;
 /** READ_INPUTS' selector for the digital ports. */
 export const INPUT_PORTS = 0x14;
+/**
+ * READ_INPUTS' selector for the analogue block: the one read in which a cluster reports voltages
+ * it measured itself - among them its own 5 V reference. Both E46 SGBDs send it bare (`0B 0A`).
+ * A KOMBIR40's SGBD has not been asked whether it has the same read, so it is not on that
+ * variant's list (runGate.ts) until an EDIABAS simulation run says what it sends.
+ */
+export const ANALOG_BLOCK = 0x0a;
 
 /** The byte after DRIVE. */
 export const Drive = {

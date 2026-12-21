@@ -73,6 +73,12 @@ describe('the feature registry', () => {
     expect(selectableModes(enabledSurfaces(true))).toEqual(['chip', 'test']);
   });
 
+  it('keeps CASE out of a release: its rules have only met a simulated cluster', () => {
+    expect(ownerOf('case')).toMatchObject({ id: 'cluster-diagnosis', stage: 'experimental' });
+    expect(enabledSurfaces(false).has('case')).toBe(false);
+    expect(enabledSurfaces(true).has('case')).toBe(true);
+  });
+
   it('never lets a feature own a surface twice', () => {
     for (const f of FEATURES) {
       expect(new Set(f.surfaces).size).toBe(f.surfaces.length);

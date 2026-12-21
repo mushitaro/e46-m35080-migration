@@ -26,11 +26,12 @@ describe('deriveSteps - the strip is a sequence', () => {
       'records',
       'bench',
       'checks',
+      'case',
     ]);
   });
 
   it('never gates TEST mode on the bridge or an image: it talks to the cluster, and an image only gives it something to compare with', () => {
-    for (const id of ['bench', 'checks'] as const) expect(stepById(deriveSteps(EMPTY), id)).toMatchObject({ enabled: true, blockedBy: null });
+    for (const id of ['bench', 'checks', 'case'] as const) expect(stepById(deriveSteps(EMPTY), id)).toMatchObject({ enabled: true, blockedBy: null });
   });
 
   it('never gates REWRITE: a dump can be opened as the source, and the job planned, before any chip is read', () => {

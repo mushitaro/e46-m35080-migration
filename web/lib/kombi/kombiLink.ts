@@ -36,6 +36,7 @@ import {
 } from '@tsunagi/ds2-core';
 import * as drives from './actuations';
 import {
+  decodeAnalog,
   decodeEeprom,
   decodeFaults,
   decodeIdent,
@@ -324,6 +325,11 @@ export class KombiLink {
     }
     // Refused before anything was sent while the variant is unknown, so the variant is known here.
     return decodeInputs(this.ctx.variant!, replies);
+  }
+
+  /** The analogue block, raw. Refused by the gate on a variant that has no such read. */
+  async readAnalog(): Promise<Decoded<Uint8Array>> {
+    return decodeAnalog(this.positive(await this.send(reads.readAnalog(), 3), 'Analogue read').payload);
   }
 
   async readEeprom(word: number, count: number): Promise<Decoded<Uint8Array>> {
