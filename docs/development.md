@@ -26,16 +26,18 @@ web/                      Next.js 16 + React 19 + Tailwind v4 PWA
                           planCoding, and what REWRITE's coding section derives
   lib/refdata             the reference data's types, validation and loading
   lib/hub                 the hub, derived per link: bridge (with the job), cluster
-  lib/assist              the assistant's tools: the one table, its rules, the guide (not
-                          reachable from outside the tab yet)
+  lib/assist              the assistant's tools: the one table, its rules, the guide · bench
+                          (the tools' hands: the hooks) · ticket and bridgeClient (the link
+                          to the Matrix relay, for a signed-in owner with ASSISTANT on)
   lib/hooks               useM35080Link (the one write path to the chip), useKombiLink,
-                          useCases
+                          useCases, useAssistant (the AI switch)
   lib/copy                chrome words (one language), and JA/EN prose per surface
   lib/sync                SYNC, the error records, the one way to the API (owner-sync.ts is a kit copy)
   packages/ds2-core       the DS2 core, vendored from E46M3 /// MONITORING (VENDOR.json pins it)
   components              ///M UI: wiring and bench diagrams, guides, hex view, panels
   functions               the preview's owner gate (_owner-gate/ is a kit copy) and /api:
-                          sessions (SYNC), diagnostics (error records), ref (reference data)
+                          sessions (SYNC), diagnostics (error records), ref (reference data),
+                          bridge (the assistant's ticket and socket)
   migrations              the preview's D1 tables
   scripts                 build-id · brand-preview · gen-sw · verify-export · deploy ·
                           verify-deploy · gate-verify · verify-ds2-core-sync ·
@@ -124,7 +126,7 @@ and scripts are still named `preview`; only what a reader sees is ACW (`web/scri
   place in the app with either.
 - **The first-run dialog** (`web/components/PreviewNotice.tsx`, words in `web/lib/copy/sync.ts`):
   the disclaimer, and under it what the build sends. It covers the app for everyone, signed in or
-  not. The notice is remembered as `preview-notice:v2`, the disclaimer as `disclaimer:v1` only when
+  not. The notice is remembered as `preview-notice:v3`, the disclaimer as `disclaimer:v1` only when
   DON'T SHOW AGAIN is ticked. The full text is the privacy policy
   (<https://m3.tsunagi.app/en/privacy-policy#preview>), linked from the dialog and from the shield
   in the header.

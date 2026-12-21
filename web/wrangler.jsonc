@@ -32,8 +32,16 @@
   // (functions/_owner-gate/gate.ts, "Closed and open"). Only this exact word
   // opens it: take the line away and the next deployment is closed, as it was
   // before 2026-12.
+  //
+  // BRIDGE_TAB_URL is the assistant relay's tab socket (TSUNAGI///Matrix), reached through this
+  // origin's /api/bridge/socket; M_MAINSTAY is the Mainstay the tab's ticket names. Take
+  // BRIDGE_TAB_URL away and /api/bridge/ticket answers `bridge_unavailable`: the switch that turns
+  // ASSISTANT off for everyone without a code change. BRIDGE_TICKET_SECRET is a Pages secret
+  // (tsunagi-m-platform docs/runbook-s4.md section 12), never here.
   "vars": {
-    "GATE_MODE": "open"
+    "GATE_MODE": "open",
+    "BRIDGE_TAB_URL": "wss://matrix-mcp.tsunagi.app/tab",
+    "M_MAINSTAY": "m3"
   },
 
   // SHARED with E46M3 /// MONITORING. This app's tables are `m35080_*` and its

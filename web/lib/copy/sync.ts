@@ -48,7 +48,7 @@ export function meshUrl(): string {
 export const NOTICE_TITLE = 'E46 M35080 /// MIGRATION — ACW';
 
 /** This app's AI features, by name, for the family's sentences (acwCopy.ts). */
-const AI_FEATURES: Record<Lang, string> = { ja: 'SYNC、記録の送信', en: 'SYNC and the records' };
+const AI_FEATURES: Record<Lang, string> = { ja: 'ASSISTANT、SYNC、記録の送信', en: 'ASSISTANT, SYNC and the records' };
 
 /** The family's sentences, about this app's AI features. */
 export interface AcwSentences {
@@ -156,6 +156,13 @@ const JA = {
     records: '接続・読み出し・バックアップ・書き込みが失敗したとき、または安全のために止めたときの、その段階とエラーの文面（VIN の下 7 桁、走行距離、ブリッジのファームウェアの版を含む）',
     recordsWhen: '失敗したときに自動で送ります。通信できないときは端末に残し、次に送ります。',
     alsoSent: 'どちらにも、アプリの版が付きます。エラーの記録には、ブラウザの種類も付きます。',
+    /* ASSISTANT (lib/assist): what the owner's AI is sent when it asks. Not to our server - through
+       the relay to the service the owner connected - so it stands apart from the two lists above.
+       The switch's own notice (lib/copy/assist.ts) says it at length; keep the two and the policy
+       in step with what lib/assist/tools.ts and bench.ts answer. */
+    assistantTitle: 'ASSISTANT（AI アシスタントとの連携）',
+    assistant: 'あなたが接続した AI アシスタントが問い合わせたことへの答え：タブの状態、机上のメーターから読んだ値、CASE の記録。VIN、走行距離、EEPROM の中身は答えに入れません。',
+    assistantWhen: 'ヘッダーの AI をオンにしている間、アシスタントが問い合わせたときだけ、中継を通してそのアシスタントへ送ります。初期設定はオフで、オンにする前に内容をお知らせします。運営者のサーバーには保存しません。',
     purposeTitle: '使いみち',
     purpose: 'ご本人が別の端末で記録を開くため、そして不具合を調べてツールを直すためだけに使います。',
     whereTitle: '保存先と、見られる人',
@@ -247,6 +254,9 @@ const EN: SyncCopy = {
     records: 'when a connection, read, backup or write fails, or is stopped for safety: the step and its error text (including the last seven characters of the VIN, the mileage and the bridge firmware version)',
     recordsWhen: 'Sent automatically when something fails. Without a connection they wait on the device and go next time.',
     alsoSent: 'Both carry the app version; error records also carry the browser type.',
+    assistantTitle: 'ASSISTANT (your AI assistant)',
+    assistant: 'answers to what the AI assistant you connected asks: the state of the tab, values read from the cluster on the bench, the CASE record. The VIN, the odometer and the contents of the EEPROM are not put in an answer.',
+    assistantWhen: 'Sent to that assistant, through the relay, only while AI in the header is on and only when it asks. It is off until you turn it on, and what it sends is shown before it turns on. It is not kept on our server.',
     purposeTitle: 'What it is for',
     purpose: 'Only for opening your records on your other devices, and for finding and fixing faults in the tool.',
     whereTitle: 'Where it is kept, and who can see it',

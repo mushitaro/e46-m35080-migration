@@ -5,6 +5,9 @@ import { Unplug, FileCode, ChevronRight } from 'lucide-react';
 
 import { useM35080Link, type WriteJob } from '@/lib/hooks/useM35080Link';
 import { useKombiLink } from '@/lib/hooks/useKombiLink';
+import { useAssistant } from '@/lib/hooks/useAssistant';
+import { benchOf, type BenchSources } from '@/lib/assist/bench';
+import { assistCopy } from '@/lib/copy/assist';
 import { useCases } from '@/lib/hooks/useCases';
 import { practiceFault } from '@/lib/diagnosis/practice';
 import { Tabs, type TabDef } from '@/components/Tabs';
@@ -40,6 +43,7 @@ import { MODE_STEPS, modeLock, modeOf, selectableModes, type AppMode } from '@/l
 import { enabledSurfaces } from '@/lib/domain/features';
 import { usePreviewSurfaces } from '@/lib/domain/variant';
 import { VariantBadge } from '@/components/VariantBadge';
+import { AiSwitch, AssistantSection } from '@/components/AiSwitch';
 import { PrivacyLink } from '@/components/PrivacyLink';
 import { SyncPanel } from '@/components/SyncPanel';
 import { PreviewNotice, usePreviewNoticeOpen } from '@/components/PreviewNotice';
@@ -552,6 +556,44 @@ export default function Page() {
     return out;
   }, [owner, kombi, phase, link]);
 
+  /* ---------------------------- the assistant --------------------------- */
+
+  /* ASSISTANT: the owner's AI, through the Matrix connector, with the screen's own functions
+     (lib/assist/bench.ts) - the same hooks the buttons call, read as of the last render. The rules
+     are in lib/assist/tools.ts; this is only where the tools meet the page. */
+  const benchNow = useRef<BenchSources>(null as unknown as BenchSources);
+  useEffect(() => {
+    benchNow.current = {
+      mode,
+      step,
+      kombi,
+      cases,
+      practiceIntent,
+      images: [image],
+      show: (tab) => {
+        // A chip write or read in progress keeps the screen where it is (lib/domain/modes.ts).
+        if (mode !== 'test' && lock !== null) return false;
+        if (!visible.has(tab)) return false;
+        setStep(tab);
+        return true;
+      },
+    };
+  });
+  const bench = useMemo(() => benchOf(() => benchNow.current), []);
+  const assistant = useAssistant({ noticeOpen, bench });
+  /* What the assistant just did, for the control panel's notice line (tsunagi-m-chrome section 2:
+     never in the header). Shown for a few seconds after a call, and while it drives. */
+  const [aiSaid, setAiSaid] = useState<string | null>(null);
+  const lastCall = assistant.status.last;
+  useEffect(() => {
+    if (!lastCall) return;
+    const a = assistCopy();
+    setAiSaid(lastCall.ok ? a.did(a.what[lastCall.tool] ?? lastCall.tool) : a.refused(lastCall.tool));
+    const t = setTimeout(() => setAiSaid(null), 6000);
+    return () => clearTimeout(t);
+  }, [lastCall]);
+  const aiLine = kombi.driving?.by === 'chat' || kombi.watching?.by === 'chat' ? assistCopy().driving : aiSaid;
+
   /* ----------------------------- records ------------------------------- */
 
   useEffect(() => {
@@ -583,7 +625,7 @@ export default function Page() {
   const chipLed: LedState = !image ? 'idle' : chip?.blank ? 'ok' : 'idle';
   const clusterLed: LedState = kombi.phase === 'disconnected' ? 'idle' : kombi.session?.variant ? 'ok' : 'error';
 
-  const noticeText = owner === 'cluster' ? (kombi.error ?? kombi.notice) : (link.error ?? link.notice);
+  const noticeText = owner === 'cluster' ? (kombi.error ?? aiLine ?? kombi.notice) : (link.error ?? link.notice);
   const noticeTone =
     owner === 'cluster'
       ? kombi.error
@@ -919,17 +961,20 @@ export default function Page() {
         /* Preview only: the account copy of these records, and the error records the app sent
            by itself. A release shows what was read instead. */
         return previewSurfaces ? (
-          <SyncPanel
-            records={records}
-            onRecordsChanged={() => {
-              void listRecords()
-                .then(setRecords)
-                .catch(() => setRecords([]));
-            }}
-            linkPhase={phase}
-            linkBusy={busy}
-            unsavedWork={fileUnsaved}
-          />
+          <>
+            <SyncPanel
+              records={records}
+              onRecordsChanged={() => {
+                void listRecords()
+                  .then(setRecords)
+                  .catch(() => setRecords([]));
+              }}
+              linkPhase={phase}
+              linkBusy={busy}
+              unsavedWork={fileUnsaved}
+            />
+            <AssistantSection assistant={assistant} />
+          </>
         ) : (
           vehiclePanel
         );
@@ -1011,6 +1056,7 @@ export default function Page() {
           <PrivacyLink />
           <CreditsButton onOpen={() => setCreditsOpen(true)} />
           <VariantBadge />
+          <AiSwitch assistant={assistant} />
         </div>
       </header>
 

@@ -63,7 +63,7 @@ function standIn(over: Partial<BenchStatus> = {}) {
       return probe({ kind: 'cycle', ok: true, gauge, result: { ended: 'complete', sweeps: times } });
     },
     stop: () => void reached.push('stop'),
-    show: (tab) => void reached.push(`show:${tab}`),
+    show: (tab) => (reached.push(`show:${tab}`), true),
     cases: {
       list: () => (current ? [current] : []),
       current: () => current,

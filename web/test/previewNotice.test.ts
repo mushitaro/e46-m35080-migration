@@ -84,7 +84,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 /** This device was signed in once: the account the canonical outbox stamps a waiting record with. */
 const SIGNED_IN_BEFORE = { 'owner-sync:account': 'acct-1' };
 /** The dialog answered on this browser, for good. */
-const ANSWERED = { 'preview-notice:v2': '2026-12-02T00:00:00.000Z', 'disclaimer:v1': '2026-12-02T00:00:00.000Z' };
+const ANSWERED = { 'preview-notice:v3': '2026-12-02T00:00:00.000Z', 'disclaimer:v1': '2026-12-02T00:00:00.000Z' };
 
 const refuse = () => {
   throw new Error('storage denied');
@@ -186,7 +186,7 @@ describe('first-run dialog - nothing is sent before it is answered', () => {
     const { notice, cloud, errors } = await fresh();
 
     notice.acknowledgeNotice(true, Date.UTC(2026, 11, 2));
-    expect(storage.getItem('preview-notice:v2')).toBe('2026-12-02T00:00:00.000Z');
+    expect(storage.getItem('preview-notice:v3')).toBe('2026-12-02T00:00:00.000Z');
     expect(storage.getItem('disclaimer:v1')).toBe('2026-12-02T00:00:00.000Z');
     expect(notice.noticeRequired('preview', notice.noticeAcknowledged())).toBe(false);
     expect(notice.syncAllowed()).toBe(true);
@@ -211,15 +211,17 @@ describe('first-run dialog - nothing is sent before it is answered', () => {
     const { notice } = await fresh();
     notice.acknowledgeNotice(false);
     expect(notice.noticeAcknowledged()).toBe(true);
-    expect(storage.getItem('preview-notice:v2')).not.toBeNull();
+    expect(storage.getItem('preview-notice:v3')).not.toBeNull();
     expect(storage.getItem('disclaimer:v1')).toBeNull();
     expect((await fresh()).notice.noticeAcknowledged()).toBe(false);
   });
 
-  it('asks again whoever confirmed the notice before the build opened', async () => {
+  it('asks again whoever confirmed the notice before the build opened, or before ASSISTANT', async () => {
     asPreview();
-    vi.stubGlobal('localStorage', memoryStorage({ 'preview-notice:v1': '2026-09-24T00:00:00.000Z', 'disclaimer:v1': 'x' }));
-    expect((await fresh()).notice.noticeAcknowledged()).toBe(false);
+    for (const old of ['preview-notice:v1', 'preview-notice:v2']) {
+      vi.stubGlobal('localStorage', memoryStorage({ [old]: '2026-09-24T00:00:00.000Z', 'disclaimer:v1': 'x' }));
+      expect((await fresh()).notice.noticeAcknowledged(), old).toBe(false);
+    }
     vi.stubGlobal('localStorage', memoryStorage(ANSWERED));
     expect((await fresh()).notice.noticeAcknowledged()).toBe(true);
   });
@@ -329,10 +331,20 @@ describe('nothing is sent without a sign-in', () => {
       }
       // Nor does anything else reach the network: the gate's question is owner-sync's.
       if (!['lib/refdata/load.ts', 'lib/sync/owner-sync.ts'].includes(f.name)) {
-        expect(f.text, f.name).not.toMatch(/\bfetch\(|sendBeacon|XMLHttpRequest|new WebSocket/);
+        expect(f.text, f.name).not.toMatch(/\bfetch\(|sendBeacon|XMLHttpRequest|EventSource/);
       }
     }
-    expect(new Set(calls)).toEqual(new Set(['lib/refdata/load.ts', 'lib/sync/cloud.ts', 'lib/sync/errorRecords.ts']));
+    expect(new Set(calls)).toEqual(new Set(['lib/refdata/load.ts', 'lib/sync/cloud.ts', 'lib/sync/errorRecords.ts', 'lib/assist/ticket.ts']));
+    /* One socket, in one file: ASSISTANT's (lib/assist/bridgeClient.ts). It is opened only with a
+       ticket, the ticket is asked for through ownerApi (above), and the address is the one the
+       ticket's answer names, on this origin - the file writes no address of its own. */
+    const sockets = files.filter((f) => /\bWebSocket\b/.test(f.text.replace(/^\s*(\*|\/\/|\/\*).*$/gm, '')));
+    expect(sockets.map((f) => f.name)).toEqual(['lib/assist/bridgeClient.ts']);
+    const client = sockets[0].text.replace(/^\s*(\*|\/\/|\/\*).*$/gm, '');
+    expect(client).not.toMatch(/['"`](\/api\/|wss?:\/\/|https?:\/\/(?!localhost\/))/);
+    expect(client).toContain('u.origin !== here.origin');
+    expect(client.indexOf('await this.o.ticket()')).toBeGreaterThan(0);
+    expect(client.indexOf('await this.o.ticket()')).toBeLessThan(client.indexOf('new WS('));
     const load = files.find((f) => f.name === 'lib/refdata/load.ts')!.text;
     expect(load.indexOf('sendGate)()')).toBeGreaterThan(0);
     expect(load.indexOf('sendGate)()')).toBeLessThan(load.indexOf('`/api/ref/'));

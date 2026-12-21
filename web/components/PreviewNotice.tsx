@@ -127,6 +127,10 @@ export function PreviewNotice({ open }: { open: boolean }) {
               <p className={AROUND}>{c.recordsWhen}</p>
             </Section>
             <p className={AROUND}>{c.alsoSent}</p>
+            <Section title={c.assistantTitle}>
+              <p className={WHAT}>{c.assistant}</p>
+              <p className={AROUND}>{c.assistantWhen}</p>
+            </Section>
             <Section title={c.purposeTitle}>
               <p className={WHAT}>{c.purpose}</p>
             </Section>
