@@ -25,6 +25,8 @@ web/                      Next.js 16 + React 19 + Tailwind v4 PWA
                           planCoding, and what REWRITE's coding section derives
   lib/refdata             the reference data's types, validation and loading
   lib/hub                 the hub, derived per link: bridge (with the job), cluster
+  lib/assist              the assistant's tools: the one table, its rules, the guide (not
+                          reachable from outside the tab yet)
   lib/hooks               useM35080Link (the one write path to the chip), useKombiLink,
                           useCases
   lib/copy                chrome words (one language), and JA/EN prose per surface
