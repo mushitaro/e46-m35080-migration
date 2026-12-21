@@ -215,7 +215,17 @@ while tapping the board — and measure the supply. From what is in the record i
 entries it rests on and what was not checked; a person keeps a suggestion as a finding or does
 not. It adds one read (`0B 0A`, the analogue block, KOMBI46 / KOMBI46R) and no other telegram:
 holding, sweeping and watching are the checks' own requests, through the same gate. Cases stay on
-the device. The design, the rules, and what has not been measured: [`docs/DIAGNOSIS.md`](DIAGNOSIS.md).
+the device and are not sent to our server.
+
+**ASSISTANT** (the `AI` switch in the header; a signed-in owner, ACW build). With it on, the owner's
+own AI reaches the open tab through the Matrix connector (`/mcp/works`, tools named `migration_*`):
+it reads the cluster and the case at any time, writes to the case, and drives a lamp or a needle
+only after a person has confirmed ON THE BENCH on the screen, it has read back what it will move,
+and the person has said yes. Anyone stops it. It has no tool for writing the chip, connecting a
+cable, confirming ON THE BENCH or saving a file, and no answer carries the VIN, the mileage or the
+EEPROM. It is off until switched on, and the switch says first what it sends.
+
+The design, the rules, and what has not been measured: [`docs/DIAGNOSIS.md`](DIAGNOSIS.md).
 
 ## Hardware
 
