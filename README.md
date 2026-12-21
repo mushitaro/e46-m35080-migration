@@ -23,6 +23,7 @@ Reads, backs up and rewrites the M35080 EEPROM of a BMW E46 instrument cluster, 
 ## With your AI
 
 <!-- BEGIN:readme-ai — tsunagi-m scripts/readme.mjs --write; do not edit by hand -->
+- **Matrix connector**: your own AI works together with the ACW build you have open. For people who have bought MOROMI on [MESH](https://m3.tsunagi.app/en/mesh). How to add it: [INSTALL](https://github.com/mushitaro/matrix-tsunagi/blob/main/INSTALL.md).
 - **Free MCP server (MIGRATION)**: your AI reads the files you give it and computes from them, on your own computer, with no sign-in: `npx -y matrix-tsunagi mcp migration`
 - About MOROMI: [MESH](https://m3.tsunagi.app/en/mesh)
 <!-- END:readme-ai -->
@@ -40,13 +41,14 @@ Anyone, without a sign-in:
 - **Keep every backup and the result of every write** on the device.
 - **Build the bench**: wiring diagrams, a step-by-step guide and parts lists, for the chip and for the cluster.
 - **Check the cluster on the bench** (TEST, experimental): read its identification, VIN, odometer, fault memory, inputs and EEPROM; move its needles; light its lamps one at a time; save a report.
-- **Track a fault down** (TEST's CASE, experimental): from a symptom — a lamp or the illumination flickering, a needle misbehaving, restarts — to the part of the board. It holds a lamp lit or sweeps a needle while you look and answer, watches the inputs and voltages, and records each suggestion with its evidence and what was not checked. The record stays on the device.
+- **Track a fault down** (TEST's CASE, experimental): from a symptom — a lamp or the illumination flickering, a needle misbehaving, restarts — to the part of the board. It holds a lamp lit or sweeps a needle while you look and answer, watches the inputs and voltages, and records each suggestion with its evidence and what was not checked. The record is kept on the device and is not sent to our server.
 - **Change the coding** (CODING, experimental) inside the same write, with a definition file of your own.
 
 With MOROMI, signed in, also:
 
 - **The coding definitions and TEST's names**, without a file of your own. They are made from BMW's data, so they are served to signed-in owners only.
 - **SYNC**: your records in your account, to open on another device. A record of each failure is filed, so that a fault can be looked into.
+- **ASSISTANT** (TEST, experimental): your own AI works on the bench with you through the Matrix connector, once you turn on `AI` in the header. It reads the cluster and the CASE record at any time and writes to the record. It lights a lamp or sweeps a needle only after you have confirmed ON THE BENCH on the screen, it has read back what it will move, and you have said yes; anyone can stop it. It cannot write the chip, connect a cable or save a file, and its answers never carry the VIN, the mileage or the EEPROM's contents.
 
 ## Safety
 
