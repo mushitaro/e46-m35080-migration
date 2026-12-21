@@ -14,7 +14,8 @@ web/                      Next.js 16 + React 19 + Tailwind v4 PWA
   lib/domain              odometer / VIN / status / image / layout (checksums) / plans /
                           job (REWRITE's one plan) / records · workflow (the steps) · modes
                           (CHIP / TEST) · features (the registry) · hardware (the UNO pin map)
-                          · clusterBench (the TEST bench)
+                          · clusterBench (the TEST bench) · clusterBoard (the shape of a
+                          board map; no map)
   lib/kombi               the cluster over DS2: telegrams, decode, mayRun, the simulated
                           cluster (and its faults), the link, the checks, the report, the bit
                           names · watch / hold (reads repeated, a lamp held, a needle swept) ·
