@@ -126,7 +126,7 @@ met a real cluster.
 | Stage | What | State |
 |---|---|---|
 | 1 | The analogue read, WATCH, HOLD, CYCLE, the vocabulary, the case, four playbooks, the store, the report (schema 3, `probed`), the CASE tab, PRACTICE faults | this change |
-| 2 | An assistant over the Matrix connector (`/mcp/works`, tools named `migration_*`): it reads the case and the cluster's state at any time; it drives only after a person has confirmed ON THE BENCH on the screen, it has read back what it will do, and the person has said yes. It cannot write the chip, permit a new cable, or confirm ON THE BENCH — those have no tool. The VIN is never in a tool's answer | the tool table, its rules and the guide are written and tested (`web/lib/assist/`); **nothing can call them yet**. Still to do, in this order: the privacy policy (what reaches the owner's assistant), the tab's link to the relay and the glue from the tools to the hooks, the relay (`matrix-tsunagi`), the platform (`tsunagi-m-platform`), the plugin, the catalog |
+| 2 | An assistant over the Matrix connector (`/mcp/works`, tools named `migration_*`): it reads the case and the cluster's state at any time; it drives only after a person has confirmed ON THE BENCH on the screen, it has read back what it will do, and the person has said yes. It cannot write the chip, permit a new cable, or confirm ON THE BENCH — those have no tool. The VIN is never in a tool's answer | the tool table, its rules, the guide and the hello the relay takes are written and tested (`web/lib/assist/`); **nothing can call them yet**. The relay (`matrix-tsunagi`: `migration` as a fourth app of `/mcp/works`) and the platform (`tsunagi-m-platform`: the scopes `migration.read` and `migration.control`) have the change on a branch, not deployed. Still to do, in this order: the privacy policy (what reaches the owner's assistant), then the tab's link to the relay and the glue from the tools to the hooks, then the catalog |
 | 3 | A map of the board: blocks, test points, expected values — per variant and hardware number, from measuring a board, each value with when and how it was measured | the shape of a map and its one rule are written and tested (`web/lib/domain/clusterBoard.ts`); **there is no map**, and the screen does not load one yet |
 
 ### The board map, and SURVEY
@@ -166,6 +166,10 @@ by the tab, and `web/test/assistTools.test.ts` removes each one in turn to see t
 | What a person saw is theirs | `migration_observe` and `migration_measure` need the person's words |
 | The VIN stays in the tab | no tool reads the VIN, the odometer or the EEPROM; `compare` answers EQUAL or DIFFERENT; every answer passes `scrub` |
 | Nothing a person must do on the screen | there is no tool that writes the chip, permits a cable, confirms ON THE BENCH, or saves a file |
+
+`hello.ts` is what the tab will say to the relay when it connects: every tool with its scope, the
+guide, and the answer of `migration_capabilities`. The relay answers `migration_guide` itself from
+the guide, so the tab lists no tool of that name.
 
 Not in the table yet: reconnecting a cable already permitted (the hook opens the browser's port
 picker, which needs a person's click), sounding the gong, and the board map (stage 3).

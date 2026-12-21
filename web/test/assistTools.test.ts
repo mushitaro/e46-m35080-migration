@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GUIDE } from '@/lib/assist/guide';
+import { HELLO_APP, RELAY_GUIDE_TOOL, helloOf } from '@/lib/assist/hello';
 import { TOOLS, callTool, scrub, toolsFor, type Bench, type BenchStatus, type Scope } from '@/lib/assist/tools';
 import { append, newCase, type Case, type EntryBody } from '@/lib/diagnosis/case';
 import { playbookFor } from '@/lib/diagnosis/playbooks';
@@ -95,7 +96,7 @@ describe('the tool table', () => {
 
   it('shows a read-only grant no control tool, and gives every grant STOP', () => {
     const read = toolsFor(READ).map((t) => t.name);
-    expect(read).toEqual(['migration_status', 'migration_read', 'migration_watch', 'migration_case', 'migration_stop']);
+    expect(read).toEqual(['migration_status', 'migration_capabilities', 'migration_read', 'migration_watch', 'migration_case', 'migration_stop']);
     expect(toolsFor(BOTH)).toHaveLength(TOOLS.length);
     expect(toolsFor([])).toEqual([]);
   });
@@ -210,6 +211,35 @@ describe('the VIN never leaves the tab', () => {
       expect(await callTool('migration_read', { what }, bench, BOTH)).toMatchObject({ ok: false, refused: 'bad-input' });
     }
     expect(reached).toEqual([]);
+  });
+});
+
+describe('the hello, as the relay takes it (matrix-tsunagi bridge/src/catalog.ts)', () => {
+  const hello = helloOf('123.abcdef0');
+  const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
+
+  it('is proto 2, for the app the tool names start with', () => {
+    expect(hello).toMatchObject({ type: 'hello', proto: 2, app: 'migration' });
+    for (const t of hello.tools) expect(t.name.startsWith(`${HELLO_APP}_`), t.name).toBe(true);
+  });
+
+  it('lists every tool with a scope, and none named like the guide tool the relay answers itself', () => {
+    expect(hello.tools.map((t) => t.name)).toEqual(TOOLS.map((t) => t.name));
+    for (const t of hello.tools) expect(['read', 'control'], t.name).toContain(t.scope);
+    expect(hello.tools.map((t) => t.name)).not.toContain(RELAY_GUIDE_TOOL);
+  });
+
+  it('carries the capabilities together with the tool that answers them', async () => {
+    expect(hello.tools.map((t) => t.name)).toContain('migration_capabilities');
+    const { bench } = standIn();
+    expect(await callTool('migration_capabilities', {}, bench, READ)).toEqual({ ok: true, ...hello.capabilities });
+  });
+
+  it("stays inside the relay's sizes: tools 192 KB, the guide's index 16 KB, capabilities 48 KB", () => {
+    expect(bytes(hello.tools)).toBeLessThan(192 * 1024);
+    expect(bytes(hello.guide.index)).toBeLessThan(16 * 1024);
+    expect(bytes(hello.capabilities)).toBeLessThan(48 * 1024);
+    expect(hello.guide.version.length).toBeLessThanOrEqual(64);
   });
 });
 

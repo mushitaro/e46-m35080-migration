@@ -113,6 +113,33 @@ const probeAnswer = (bench: Bench, probe: ProbeRecord | null, conditions: Condit
   return { ok: true, probe: briefProbe(probe), entry: kept?.ok ? kept.entry.id : null };
 };
 
+/**
+ * What can and cannot be done here, for an assistant that asks before it tries: the answer of
+ * migration_capabilities. It goes in the tab's hello too, so the relay can give it while the tab
+ * sleeps. Limits are the code's own numbers, not a copy of them.
+ */
+export const CAPABILITIES = {
+  app: 'E46 M35080 /// MIGRATION',
+  mode: 'TEST',
+  where: 'An instrument cluster out of the car, on a bench supply, on a K+DCAN cable. Not a cluster in a car.',
+  reads: ['ident', 'faults', 'inputs', 'analog', 'compare'],
+  watch: { maxSeconds: WATCH_MAX_MS / 1000, minIntervalMs: WATCH_MIN_INTERVAL_MS },
+  drives: {
+    hold: { target: 'a lamp (B<byte>.b<bit>) or all-lamps', maxSeconds: HOLD_MAX_MS / 1000 },
+    cycle: { target: GAUGE_IDS, maxSweeps: CYCLE_MAX },
+    needs: ['an open session', 'ON THE BENCH confirmed by a person on the screen', "the owner's words (owner_said)"],
+  },
+  stop: 'migration_stop: never refused, in every grant.',
+  onlyAPersonOnTheScreen: ['connecting, and choosing or permitting a cable', 'confirming ON THE BENCH', 'writing the chip', 'saving a file'],
+  neverInAnAnswer: ['the VIN', 'the odometer', 'the contents of the EEPROM'],
+  notMeasuredYet: [
+    'what each analogue byte is (shown by position: A0, A1, ...)',
+    'the analogue read on KOMBIR40 (not sent to that variant)',
+    'the layout of the fault memory (raw bytes)',
+    'a map of the board: there is none, so no part, position or voltage',
+  ],
+} as const;
+
 export const TOOLS: readonly Tool[] = [
   {
     name: 'migration_status',
@@ -123,6 +150,13 @@ export const TOOLS: readonly Tool[] = [
       const c = bench.cases.current();
       return { ok: true, ...bench.status(), case: c ? { id: c.id, next: nextStep(c) } : null };
     },
+  },
+  {
+    name: 'migration_capabilities',
+    scope: 'read',
+    description: 'What these tools can and cannot do, with their limits, what only a person does on the screen, and what has not been measured yet.',
+    inputSchema: { type: 'object', properties: {} },
+    run: () => ({ ok: true, ...CAPABILITIES }),
   },
   {
     name: 'migration_read',
