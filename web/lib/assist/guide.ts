@@ -7,6 +7,9 @@
  * English, for the model. It answers the owner in the owner's language.
  */
 
+/** Changes when the procedure does: the relay tells the assistant's client that the guide is new. */
+export const GUIDE_VERSION = '2026-12-21.1';
+
 export const GUIDE = `E46 M35080 /// MIGRATION — TEST mode, the instrument cluster on the bench.
 
 What this is. The cluster is out of the car, on a 12 V bench supply, on a K+DCAN cable. The person
@@ -14,7 +17,8 @@ at the bench looks, taps and measures; this tab reads and drives the cluster and
 A symptom that shows only in the car is the car's to answer: read it in the car with MONITORING's
 tools, not here.
 
-Start with migration_status. Then migration_case: the open case, its plan, every entry, and what
+Start with migration_status (migration_capabilities says what can and cannot be done, and the
+limits). Then migration_case: the open case, its plan, every entry, and what
 the evidence points at so far. If there is no case, ask what the owner sees, in their words, and
 open one with migration_case_open.
 
