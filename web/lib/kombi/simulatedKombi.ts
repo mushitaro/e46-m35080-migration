@@ -14,6 +14,13 @@
  * so here rather than pretending to know.
  *
  * What it cannot rehearse: the K-line's electrical faults, the cable, timing.
+ *
+ * FAULTS. It can also be a cluster with something wrong with it (`fault`), so a diagnosis can be
+ * rehearsed end to end. A fault changes two things: what the cluster ANSWERS (an analogue byte that
+ * sags, an input bit that chatters, a session that drops) and what a person at the bench would SEE
+ * (`looks()` - a lamp that flickers, a needle that stops short). The second is never on the wire:
+ * PRACTICE shows it to the reader as "what you would see", and the reader answers as they would
+ * at a real bench.
  */
 
 import { Ds2Status, simulatedPort, type Ds2Frame, type ExchangeBehavior } from '@tsunagi/ds2-core';
@@ -22,6 +29,7 @@ import { decodeOdometer, SECURE_BYTES } from '@/lib/domain/odometer';
 import {
   AIF_ODOMETER,
   AIF_VIN,
+  ANALOG_BLOCK,
   Drive,
   EEPROM_WORD_LIMIT,
   FAULTS_ALL,
@@ -52,7 +60,46 @@ export type SimulatedKombiOptions = {
   faults?: Uint8Array;
   /** Input port values by port number. Ports not given read 0. */
   inputs?: Readonly<Record<number, number>>;
+  /** The analogue block's bytes. Defaults to ANALOG_STEADY - made-up values, plainly not a measurement. */
+  analog?: Uint8Array;
+  /** Something wrong with this cluster. Defaults to nothing. */
+  fault?: SimulatedFault;
 };
+
+/**
+ * What can be wrong with it. Each is one cause a diagnosis should arrive at, not a symptom:
+ *
+ *   supply       the board's supply sags now and then: an analogue byte dips, an input bit
+ *                chatters, and every lamp and needle a person looks at is unsteady
+ *   lamp         one lamp's own circuit: it flickers when lit, and nothing else is wrong
+ *   needle       one needle's movement: it stops short of `at` on the way up
+ *   resets       the cluster restarts every `every` telegrams: it goes quiet for one (all its
+ *                retries), and comes back holding nothing
+ */
+export type SimulatedFault =
+  | { kind: 'supply' }
+  | { kind: 'lamp'; byte: number; bit: number }
+  | { kind: 'needle'; gauge: GaugeId; at: number }
+  | { kind: 'resets'; every?: number };
+
+/** What a person at the bench would see - never on the wire. */
+export type Looks = {
+  /** Each lamp this tool is holding lit, by `B2.b5`, and how it looks. */
+  lamps: Record<string, 'steady' | 'flicker'>;
+  /** Each needle this tool is holding: where it was told to be, and where it is. */
+  /**
+   * `fellShort`: since this tool took the needle, it was sent past the place it catches - which a
+   * person watching a sweep sees at the top, and which the needle's resting place afterwards hides.
+   */
+  needles: Partial<Record<GaugeId, { commanded: number; shown: number; unsteady: boolean; fellShort: boolean }>>;
+};
+
+/** Ten made-up bytes; byte 0 is the one the supply fault moves. */
+export const ANALOG_STEADY = Uint8Array.from([0xc8, 0x40, 0x41, 0x7f, 0x60, 0x00, 0x00, 0x00, 0x00, 0x00]);
+/** Which analogue byte the supply fault sags, and the input bit it makes chatter. */
+export const SUPPLY_FAULT = { analogIndex: 0, sag: 0x2c, inputPort: 0x00, inputBit: 0 } as const;
+/** How many telegrams a cluster with the `resets` fault answers before it restarts. */
+export const RESET_EVERY = 9;
 
 /** Everything it was made to do, in order - what a test asserts on, besides the telegram trace. */
 export type KombiEvent =
@@ -62,6 +109,8 @@ export type KombiEvent =
   | { kind: 'gong' }
   | { kind: 'piezo' }
   | { kind: 'session-ended' }
+  /** The `resets` fault: the cluster restarted and holds nothing. */
+  | { kind: 'restarted' }
   | { kind: 'not-implemented'; control: number; payload: number[] };
 
 type Reply = { status?: number; payload?: Uint8Array } | null;
@@ -77,6 +126,8 @@ export class SimulatedKombi {
   readonly events: KombiEvent[] = [];
   /** What each needle shows: a held angle, or null while the cluster shows its own input. */
   readonly needles: Record<GaugeId, number | null>;
+  /** Needles sent past where they catch, since the cluster last had them back. */
+  private readonly fellShort = new Set<GaugeId>();
   /** The lamp bytes being held, or null while the cluster drives its own lamps. */
   lamps: number[] | null = null;
   outputs: number | null = null;
@@ -84,6 +135,18 @@ export class SimulatedKombi {
   private readonly diagIndex: number;
   private readonly faults: Uint8Array;
   private readonly inputs: Readonly<Record<number, number>>;
+  private readonly analog: Uint8Array;
+  readonly fault: SimulatedFault | null;
+  /**
+   * Exchanges the port is to answer with silence before it asks `respond` again. ds2-core's
+   * simulated device reads this array on every exchange, so pushing to it here schedules the NEXT
+   * exchanges - the only way a `respond` callback can make the line go quiet.
+   */
+  readonly script: ExchangeBehavior[] = [];
+  /** Telegrams answered since the last restart, and analogue / input reads answered in all. */
+  private answered = 0;
+  private analogReads = 0;
+  private inputReads = 0;
 
   constructor(options: SimulatedKombiOptions) {
     this.variant = options.variant;
@@ -91,11 +154,57 @@ export class SimulatedKombi {
     this.diagIndex = options.diagIndex ?? VARIANT_RANGES.find((r) => r.variant === options.variant)!.lo;
     this.faults = options.faults ?? new Uint8Array(0);
     this.inputs = options.inputs ?? {};
+    this.analog = options.analog ?? ANALOG_STEADY;
+    this.fault = options.fault ?? null;
     this.needles = Object.fromEntries(GAUGE_IDS.map((id) => [id, null])) as Record<GaugeId, number | null>;
   }
 
   /** The answer to one request. Passed to ds2-core's simulated device as its `respond`. */
   readonly respond = (req: Ds2Frame): Reply => {
+    const reply = this.answer(req);
+    this.restartIfDue();
+    return reply;
+  };
+
+  /**
+   * The `resets` fault: after every `every` answers the cluster restarts. The next telegram - and
+   * each of its retries - meets silence, and when the line answers again nothing is held.
+   */
+  private restartIfDue(): void {
+    if (this.fault?.kind !== 'resets') return;
+    this.answered += 1;
+    if (this.answered < (this.fault.every ?? RESET_EVERY)) return;
+    this.answered = 0;
+    this.script.push({ kind: 'silent' }, { kind: 'silent' }, { kind: 'silent' });
+    for (const id of GAUGE_IDS) this.needles[id] = null;
+    this.fellShort.clear();
+    this.lamps = null;
+    this.outputs = null;
+    this.events.push({ kind: 'restarted' });
+  }
+
+  /** What a person would see of everything this tool is holding (see the file header). */
+  looks(): Looks {
+    const supply = this.fault?.kind === 'supply';
+    const lamps: Looks['lamps'] = {};
+    (this.lamps ?? []).forEach((value, i) => {
+      for (let bit = 0; bit < 8; bit++) {
+        if (!((value >> bit) & 1)) continue;
+        const own = this.fault?.kind === 'lamp' && this.fault.byte === i + 1 && this.fault.bit === bit;
+        lamps[`B${i + 1}.b${bit}`] = supply || own ? 'flicker' : 'steady';
+      }
+    });
+    const needles: Looks['needles'] = {};
+    for (const id of GAUGE_IDS) {
+      const commanded = this.needles[id];
+      if (commanded === null) continue;
+      const stuck = this.fault?.kind === 'needle' && this.fault.gauge === id ? Math.min(commanded, this.fault.at) : commanded;
+      needles[id] = { commanded, shown: stuck, unsteady: supply, fellShort: this.fellShort.has(id) };
+    }
+    return { lamps, needles };
+  }
+
+  private answer(req: Ds2Frame): Reply {
     const p = req.payload;
     switch (req.controlOrStatus) {
       case KombiControl.KEEP_ALIVE:
@@ -120,7 +229,7 @@ export class SimulatedKombi {
       default:
         return this.notImplemented(req);
     }
-  };
+  }
 
   private notImplemented(req: Ds2Frame): Reply {
     this.events.push({ kind: 'not-implemented', control: req.controlOrStatus, payload: Array.from(req.payload) });
@@ -130,6 +239,7 @@ export class SimulatedKombi {
   /** Session over: the cluster takes back everything it was holding. */
   private release(): void {
     for (const id of GAUGE_IDS) this.needles[id] = null;
+    this.fellShort.clear();
     this.lamps = null;
     this.outputs = null;
     this.events.push({ kind: 'session-ended' });
@@ -156,14 +266,43 @@ export class SimulatedKombi {
 
   private readInputs(req: Ds2Frame): Reply {
     const p = req.payload;
+    if (p[0] === ANALOG_BLOCK) return this.readAnalog(req);
     if (p[0] !== INPUT_PORTS) return this.notImplemented(req);
     if (this.variant !== 'KOMBI46R') {
       const all = INPUT_PORTS_46.every((port, i) => p[1 + i] === port) && p.length === 1 + INPUT_PORTS_46.length;
-      return all ? { payload: Uint8Array.from(INPUT_PORTS_46.map((port) => this.inputs[port] ?? 0)) } : this.notImplemented(req);
+      if (!all) return this.notImplemented(req);
+      this.inputReads += 1;
+      return { payload: Uint8Array.from(INPUT_PORTS_46.map((port) => this.inputNow(port))) };
     }
     const port = p[1] ?? -1;
     const known = p.length === 3 && (INPUT_PORTS_46R as readonly number[]).includes(port);
-    return known ? { payload: Uint8Array.from([this.inputs[port] ?? 0]) } : this.notImplemented(req);
+    if (!known) return this.notImplemented(req);
+    // One telegram per port: the first port of a round is what counts the round.
+    if (port === INPUT_PORTS_46R[0]) this.inputReads += 1;
+    return { payload: Uint8Array.from([this.inputNow(port)]) };
+  }
+
+  /** A port's value now: as given, except the bit the supply fault makes chatter on every other read. */
+  private inputNow(port: number): number {
+    const value = this.inputs[port] ?? 0;
+    const chatter = this.fault?.kind === 'supply' && port === SUPPLY_FAULT.inputPort && this.inputReads % 2 === 0;
+    return chatter ? value ^ (1 << SUPPLY_FAULT.inputBit) : value;
+  }
+
+  /**
+   * The analogue block. A KOMBIR40 answers PARAMETER ERROR - this tool does not know that it has
+   * the read, and the gate would not send it there anyway. With the supply fault, one byte sags on
+   * every third read.
+   */
+  private readAnalog(req: Ds2Frame): Reply {
+    if (req.payload.length !== 1 || this.variant === 'KOMBIR40') return this.notImplemented(req);
+    this.analogReads += 1;
+    const bytes = Uint8Array.from(this.analog);
+    if (this.fault?.kind === 'supply' && this.analogReads % 3 === 0) {
+      const i = SUPPLY_FAULT.analogIndex;
+      bytes[i] = Math.max(0, (bytes[i] ?? 0) - SUPPLY_FAULT.sag);
+    }
+    return { payload: bytes };
   }
 
   private readEeprom(req: Ds2Frame): Reply {
@@ -186,6 +325,7 @@ export class SimulatedKombi {
     if (gauge && p.length === 3) {
       const degrees = (((p[1] ?? 0) << 8) | (p[2] ?? 0)) / NEEDLE_SCALE[this.variant];
       this.needles[gauge] = degrees;
+      if (this.fault?.kind === 'needle' && this.fault.gauge === gauge && degrees > this.fault.at) this.fellShort.add(gauge);
       this.events.push({ kind: 'needle', gauge, degrees });
       return ACK;
     }
@@ -217,7 +357,9 @@ export class SimulatedKombi {
 /** A simulated cluster behind a simulated serial port, ready for a WebSerialTransport. */
 export function simulatedKombiPort(options: SimulatedKombiOptions, script: ExchangeBehavior[] = []) {
   const kombi = new SimulatedKombi(options);
-  const { port, requestPort } = simulatedPort({ address: KOMBI_ADDRESS, script, respond: kombi.respond });
+  // A test's own script runs first; the cluster's faults append to the same array as they happen.
+  kombi.script.push(...script);
+  const { port, requestPort } = simulatedPort({ address: KOMBI_ADDRESS, script: kombi.script, respond: kombi.respond });
   return { kombi, port, requestPort };
 }
 
@@ -236,10 +378,14 @@ export const PRACTICE_DIFFERING_WORD = 0x18;
  * is the chip's coded field, so a practice run shows EQUAL against that field and DIFFERENT
  * against the ASCII one - both outcomes, from one made-up chip.
  */
-export function practiceKombiOptions(variant: KombiVariant, chip: Uint8Array): SimulatedKombiOptions {
+export function practiceKombiOptions(
+  variant: KombiVariant,
+  chip: Uint8Array,
+  fault: SimulatedFault | null = null,
+): SimulatedKombiOptions {
   const changed = Uint8Array.from(chip);
   const at = wordToByteAddress(PRACTICE_DIFFERING_WORD);
   changed[at] = (changed[at] ?? 0) ^ 0x5a;
   changed[at + 1] = (changed[at + 1] ?? 0) ^ 0xa5;
-  return { variant, chip: changed };
+  return { variant, chip: changed, ...(fault ? { fault } : {}) };
 }

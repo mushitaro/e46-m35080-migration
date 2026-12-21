@@ -10,6 +10,7 @@
 import {
   AIF_ODOMETER,
   AIF_VIN,
+  ANALOG_BLOCK,
   FAULTS_ALL,
   INPUT_PORTS,
   INPUT_PORTS_46,
@@ -48,6 +49,15 @@ export function readInputs(variant: KombiVariant): KombiRequest[] {
   // A KOMBIR40 reads its ports as a KOMBI46 does.
   if (variant !== 'KOMBI46R') return [request(KombiControl.READ_INPUTS, [INPUT_PORTS, ...INPUT_PORTS_46])];
   return INPUT_PORTS_46R.map((port) => request(KombiControl.READ_INPUTS, [INPUT_PORTS, port, 0x00]));
+}
+
+/**
+ * The analogue block: what the cluster's own converter measured. One telegram, no argument. Which
+ * byte of the reply is which channel is not committed (decode.ts shows the bytes); a KOMBIR40 has
+ * no such telegram on its list, and the gate refuses it there.
+ */
+export function readAnalog(): KombiRequest {
+  return request(KombiControl.READ_INPUTS, [ANALOG_BLOCK]);
 }
 
 /**

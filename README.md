@@ -40,6 +40,7 @@ Anyone, without a sign-in:
 - **Keep every backup and the result of every write** on the device.
 - **Build the bench**: wiring diagrams, a step-by-step guide and parts lists, for the chip and for the cluster.
 - **Check the cluster on the bench** (TEST, experimental): read its identification, VIN, odometer, fault memory, inputs and EEPROM; move its needles; light its lamps one at a time; save a report.
+- **Track a fault down** (TEST's CASE, experimental): from a symptom — a lamp or the illumination flickering, a needle misbehaving, restarts — to the part of the board. It holds a lamp lit or sweeps a needle while you look and answer, watches the inputs and voltages, and records each suggestion with its evidence and what was not checked. The record stays on the device.
 - **Change the coding** (CODING, experimental) inside the same write, with a definition file of your own.
 
 With MOROMI, signed in, also:
@@ -53,6 +54,7 @@ With MOROMI, signed in, also:
 - Cannot be undone: the mileage. The chip only ever lets it go up, so it cannot be lowered, and a used chip cannot be set to 0 km.
 - The mileage and the VIN written must be the true ones of the vehicle. This is a tool for making a replacement cluster tell the truth, not for rolling one back.
 - CODING and TEST are experimental: no chip coded this way has been put back in a cluster yet, and TEST's connector pins come from one public source. Check the odometer after fitting and before driving.
+- CASE's suggestions have only been checked against a simulated cluster, and it has no map of the board's parts or test points. A suggestion is where to look; measure before deciding a repair.
 - Keep the file exactly as it was read as a backup. Use it entirely at your own risk; the app asks you to agree to that before it opens, signed in or not.
 - PRACTICE keeps state like the real thing: the simulated chip refuses a lower mileage and holds what you wrote. It cannot rehearse serial faults, cable faults or timing. The files it makes are marked.
 - A person grants a new device and writes, on the screen. The AI does not.
@@ -64,7 +66,7 @@ With MOROMI, signed in, also:
 - The two cables never meet the same thing: TEST refuses the UNO's port, and the bridge's handshake refuses a K+DCAN cable.
 - `web/lib/sync/ownerApi.ts` is the one way to the app's own API; `web/functions/` is the gate (a copy of tsunagi-m3's) and that API, where every query is bound to its owner.
 
-Longer: [how it works, in full](docs/guide.md), [the UNO bench](docs/HARDWARE.md), [the bridge's wire format](docs/PROTOCOL.md), [the cluster bench](docs/BENCH.md), [the coding rules](docs/CODING.md), [development](docs/development.md).
+Longer: [how it works, in full](docs/guide.md), [the UNO bench](docs/HARDWARE.md), [the bridge's wire format](docs/PROTOCOL.md), [the cluster bench](docs/BENCH.md), [tracking a fault down](docs/DIAGNOSIS.md), [the coding rules](docs/CODING.md), [development](docs/development.md).
 
 ## Development
 

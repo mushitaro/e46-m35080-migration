@@ -1,0 +1,135 @@
+# Diagnosis — from a symptom to a part of the board
+
+*Experimental (`cluster-diagnosis` in `web/lib/domain/features.ts`). It has run against the
+simulated cluster only. Read "Not yet measured" before trusting anything it suggests.*
+
+TEST mode's third tab, **CASE**, tracks a fault in a cluster on the bench: a lamp that flickers,
+illumination that flickers, a needle that misbehaves, a cluster that restarts or does not answer.
+A person looks, taps and measures; the tool reads, drives and keeps the record. The same record
+is what an assistant will read and add to over the Matrix connector (stage 2, below) — the screen
+does everything without one.
+
+## What it is, and is not
+
+- It sees **the cluster on the bench**, over the K+DCAN cable. A symptom that shows only in the
+  car is a question for the car: its senders, its wiring, the other units. The first step of every
+  playbook asks where it happens, and "fine on the bench when driven by command" is a finding
+  (`car-side`), not a failure to find one.
+- It names a **block** — the supply, the connector, one lamp's circuit, one needle's movement, the
+  processor — not a component. There is no map of the board in this repository: no part positions,
+  no test points, no expected voltages. Those come from measuring a board (stage 3) and are not
+  guessed.
+- It **suggests**; a person keeps a suggestion as a finding or does not. Every suggestion and
+  every finding lists what was *not* checked.
+
+## The parts
+
+| Part | Where | What it does |
+|---|---|---|
+| Analogue read | `kombi/reads.ts` `readAnalog`, `runGate.ts` kind `analog` | `0B 0A`, class `read`. KOMBI46 and KOMBI46R only (see below). The reply is shown by position (`A0`, `A1`, …): no byte has a meaning yet |
+| WATCH | `kombi/watch.ts` | Not a telegram. The reads the gate allows (inputs, analogue) repeated at an interval for at most 60 s, and counted: which input bits changed and how often, each analogue byte's min and max, the rounds that got no answer and where the line went quiet, and whether IDENT still matches at the end |
+| HOLD | `kombi/hold.ts` `holdLamps` | One lamp, or all of them, kept lit for at most 60 s so a person can watch it. Always ends with lamps off — except after STOP, when the session is over and nothing more is sent |
+| CYCLE | `kombi/hold.ts` `cycleNeedle` | A needle swept up and back, up to five times, with the same 10° steps and range as CHECKS |
+| What a person saw | `kombi/observe.ts` | `steady` `flicker` `dim` `dead` `wrong` `stuck`, with what they were doing at the time: `tap` `flex` `supply-low` `supply-high` `warm` `cold` |
+| What a person measured | `kombi/observe.ts` `Measurement` | point, value, unit, conditions |
+| The case | `diagnosis/case.ts` | An append-only record. `append` is the one way in |
+| The playbooks | `diagnosis/playbooks.ts` | The steps for each of the four symptoms, and which evidence completes a step |
+| The rules | `diagnosis/assess.ts` | Evidence → a block, a confidence, the entries it rests on, and what was not checked |
+| The store | `diagnosis/store.ts` | IndexedDB database `m35080-cases`, on this device |
+
+Nothing here adds a way to the cluster. HOLD, CYCLE and WATCH call `KombiLink`'s existing
+methods, every telegram goes through `mayRun`, and the drives wait — as in CHECKS — for the
+variant and for ON THE BENCH. One thing is driven at a time; each ends by itself; STOP ends
+everything.
+
+## The case
+
+Entries are only added. Each has an id (`e1`, `e2`, …), a time, and who added it (`screen`, or
+`chat` once an assistant can).
+
+| Kind | Holds |
+|---|---|
+| `mandate` | the symptom, where it happens, the owner's words, which lamp or needle |
+| `plan`, `step` | the playbook's steps; a step marked done or skipped |
+| `probe` | a read, a watch, a hold or a cycle — failures included — and the conditions it ran under |
+| `link` | a CONNECT that failed while the case was open: the code, and where the line went quiet |
+| `sighting` | what a person saw, of what, during which probe |
+| `measure` | what a person measured |
+| `ask`, `answer`, `note` | questions and remarks |
+| `fact` | a statement resting on named entries |
+| `finding` | a block, a confidence, the entries it rests on, and what was not checked |
+| `status` | open or closed |
+
+The rules `append` enforces: a closed case takes nothing but a reopening; a `fact` and a `finding`
+must name evidence, the evidence must exist in the case, and only a probe, a link, a sighting, a
+measurement or an answer can be evidence; a `finding` must list at least one thing that was not
+checked. A case holds no VIN and no chip bytes.
+
+Cases are kept in their own database, apart from the chip records that SYNC uploads, so that a
+case cannot travel that way by accident. **Nothing in a case is sent anywhere.**
+
+## The playbooks
+
+| Symptom | Steps | What tells the blocks apart |
+|---|---|---|
+| A warning lamp flickers | where · analogue · hold that lamp · hold another · hold all · watch · watch while tapping · measure the supply | Only that lamp unsteady and its neighbour steady → that lamp's circuit. All unsteady together, or the analogue values moving with nothing touched → the supply. Steady when driven by command → the car's side |
+| The illumination flickers | where · analogue · look at the illumination · hold all · watch · watch while tapping · measure the supply | Everything unsteady together → the supply. The illumination alone → the illumination (low confidence: its input is not wired on this bench) |
+| A needle misbehaves | where · analogue · sweep that needle · sweep another · watch · watch while tapping · measure the supply | Only that needle catches and another sweeps cleanly → that needle's movement. Clean on the bench → the car's side |
+| It restarts, or does not respond | where · analogue · watch · watch while tapping · hold all · measure the supply | No echo of our own telegram → the cable, and nothing is known about the cluster. Echo and never an answer → the bench wiring first. Answers, drops out, answers again → the cluster is restarting (supply; processor not ruled out) |
+
+Across all four: steady when left alone and moving only when tapped or flexed → a joint (solder,
+the connector), not a part.
+
+On a KOMBIR40 the analogue step is left out of the plan.
+
+## PRACTICE
+
+PRACTICE's simulated cluster can have one thing wrong with it — chosen in CASE before CONNECT:
+the supply sags, one lamp flickers, one needle catches, or it restarts. A fault shows where a real
+one would: in what the cluster answers (the analogue byte sags, an input chatters, a round goes
+quiet), and in what a person would *see*, which is never on the wire. So PRACTICE says it beside
+the answer buttons — "on a real one you would see → FLICKER" — and the reader presses the button
+it names. Cases opened in PRACTICE are marked, and `practice` is added to what every suggestion
+did not check. PRACTICE can also be a KOMBIR40, the variant the first real cluster answered as.
+
+`web/test/diagnosisScenarios.test.ts` walks each playbook against each simulated fault and checks
+that the top suggestion names the right block — and that a healthy cluster is sent to the car's
+side.
+
+## Not yet measured
+
+Everything below is reasoning from BMW's tester logic and from how circuits fail. None of it has
+met a real cluster.
+
+1. **The analogue read on a real cluster.** `0B 0A` is in both E46 SGBDs. What each byte of the
+   reply is — which one is the supply voltage, at what scale — is not known. The tool shows them
+   by position and treats *any* byte moving by more than `ANALOG_MOVE` (4 counts) with nothing
+   touched as "the supply moves". That threshold is a guess. To settle it: read with the bench
+   supply at two known voltages and see which byte follows.
+2. **The analogue read on a KOMBIR40.** Not in the gate's list for that variant. Whether it has
+   one is settled the way its other telegrams were — an EDIABAS simulation of its SGBD — before
+   the gate lets it through.
+3. **The fault memory's layout.** `04 01`'s reply is still shown as bytes. How entries are laid
+   out (count, code, frequency) was not found in what has been extracted from the SGBDs, and it is
+   not guessed. A decoded fault memory would be evidence for every playbook.
+4. **The rules.** `assess.ts` has been checked against the simulator, which was written by the
+   same hand. It has not been checked against a board with a known fault.
+5. **The conditions.** `tap`, `flex`, `supply-low`, `supply-high`, `warm`, `cold` are recorded as
+   the person ticks them; the tool cannot tell whether or how hard. Their safe limits are in
+   [`BENCH.md`](BENCH.md) ("Provoking a fault").
+6. **The illumination input.** Its pin on X11175 is not confirmed and it is not in the bench
+   wiring, so the illumination playbook can only ask how the illumination that is visible looks.
+7. **The connector pins**, as everywhere in TEST ([`BENCH.md`](BENCH.md)).
+
+## Stages
+
+| Stage | What | State |
+|---|---|---|
+| 1 | The analogue read, WATCH, HOLD, CYCLE, the vocabulary, the case, four playbooks, the store, the report (schema 3, `probed`), the CASE tab, PRACTICE faults | this change |
+| 2 | An assistant over the Matrix connector (`/mcp/works`, tools named `migration_*`): it reads the case and the cluster's state at any time; it drives only after a person has confirmed ON THE BENCH on the screen, it has read back what it will do, and the person has said yes. It cannot write the chip, permit a new cable, or confirm ON THE BENCH — those have no tool. The VIN is never in a tool's answer. Needs the relay (`matrix-tsunagi`), the platform (`tsunagi-m-platform`), and the privacy policy revised first | not started |
+| 3 | A map of the board: blocks, test points, expected values — per variant and hardware number, from measuring a board, each value with when and how it was measured | not started |
+
+Still the operator's to decide: the tab's name; where a measured board map is kept (this public
+repository, or owner-only reference data); whether to add the self-test, display-test and
+clear-fault-memory telegrams (each measured on the bench first — today no builder exists for
+them); whether cases are ever SYNCed.

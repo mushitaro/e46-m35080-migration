@@ -5,6 +5,8 @@ import { GAUGE_IDS, gaugesFor, KOMBI_VARIANTS, lampBits, request, type KombiRequ
 
 /** The variants with a gong and a piezo this tool may sound: not a KOMBIR40 (runGate.ts). */
 const SOUNDS = (v: KombiVariant) => v !== 'KOMBIR40';
+/** The variants whose SGBD has the analogue read. A KOMBIR40's has not been asked (protocol.ts). */
+const ANALOG = (v: KombiVariant) => v !== 'KOMBIR40';
 import { clusterHeldNeedles, mayRun, nextNeedleSpan, type GateContext, type NeedleSpan } from '@/lib/kombi/runGate';
 
 const ALLOWED_CONTROLS = new Set([0x00, 0x02, 0x04, 0x06, 0x0b, 0x0c, 0x9e, 0x9f]);
@@ -59,6 +61,8 @@ describe('mayRun: the list', () => {
         // every variant: IDENT, VIN, odometer, faults, 9E, 9F; the E46 ones also the gong and piezo
         ...KOMBI_VARIANTS.flatMap((v) => [`${v} 00 `, `${v} 02 02`, `${v} 02 01`, `${v} 04 01`, `${v} 9e `, `${v} 9f `]),
         ...KOMBI_VARIANTS.filter(SOUNDS).flatMap((v) => [`${v} 0c 11`, `${v} 0c 10`]),
+        // the E46 ones also the analogue block; a KOMBIR40 has no such read on its list
+        ...KOMBI_VARIANTS.filter(ANALOG).map((v) => `${v} 0b 0a`),
         // KOMBI46: the output port, all off; 46R: the two input-port reads this alphabet spells (00, 06)
         'KOMBI46 0c 14 06 00',
         'KOMBI46R 0b 14 00 00',
@@ -94,6 +98,7 @@ describe('mayRun: the list', () => {
         reads.readVin(),
         reads.readFaults(),
         ...reads.readInputs(variant),
+        ...(ANALOG(variant) ? [reads.readAnalog()] : []),
         reads.readEeprom(variant, 0x10, 4),
         drives.setNeedle(variant, 'rpm', 45),
         drives.lampsOff(variant),
@@ -105,6 +110,29 @@ describe('mayRun: the list', () => {
         const shorter = request(r.control, [...r.payload].slice(0, -1));
         expect(mayRun(longer, c).ok).toBe(false);
         if (r.payload.length > 0) expect(mayRun(shorter, c).ok).toBe(false);
+      }
+    }
+  });
+});
+
+describe('mayRun: the analogue block', () => {
+  it('is a read: allowed on the E46 variants with or without the bench, and never on a KOMBIR40', () => {
+    for (const benchConfirmed of [false, true]) {
+      expect(mayRun(reads.readAnalog(), ctx({ variant: 'KOMBI46', benchConfirmed }))).toEqual({ ok: true, kind: 'analog', cls: 'read' });
+      expect(mayRun(reads.readAnalog(), ctx({ variant: 'KOMBI46R', benchConfirmed }))).toEqual({ ok: true, kind: 'analog', cls: 'read' });
+      expect(mayRun(reads.readAnalog(), ctx({ variant: 'KOMBIR40', benchConfirmed }))).toMatchObject({
+        ok: false,
+        reason: 'not-on-this-variant',
+      });
+    }
+  });
+
+  it('is exactly `0B 0A`: no other selector on that control gets through as it', () => {
+    expect([reads.readAnalog().control, ...reads.readAnalog().payload]).toEqual([0x0b, 0x0a]);
+    for (let selector = 0; selector < 256; selector++) {
+      if (selector === 0x0a) continue;
+      for (const variant of KOMBI_VARIANTS) {
+        expect(mayRun(request(0x0b, [selector]), ctx({ variant })).ok, `0b ${selector.toString(16)}`).toBe(false);
       }
     }
   });
@@ -123,6 +151,7 @@ describe('mayRun: before the variant is known', () => {
     const refused = [
       ...reads.readInputs('KOMBI46'),
       ...reads.readInputs('KOMBI46R'),
+      reads.readAnalog(),
       reads.readEeprom('KOMBI46', 0, 1),
       drives.setNeedle('KOMBI46', 'rpm', 10),
       drives.lampsOff('KOMBI46'),

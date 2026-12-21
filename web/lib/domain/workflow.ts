@@ -13,7 +13,7 @@
  * I on" is stored, so the strip cannot disagree with the device.
  */
 
-export type StepId = 'setup' | 'read' | 'rewrite' | 'records' | 'bench' | 'checks';
+export type StepId = 'setup' | 'read' | 'rewrite' | 'records' | 'bench' | 'checks' | 'case';
 
 /** Why a step cannot be entered yet. Rendered from i18n, never as prose here. */
 export type BlockedReason = 'need-connection';
@@ -35,7 +35,7 @@ export type Step = {
 };
 
 /* Every tab, CHIP's then TEST's. Which of them a screen shows is the mode's (lib/domain/modes.ts). */
-const ORDER: StepId[] = ['setup', 'read', 'rewrite', 'records', 'bench', 'checks'];
+const ORDER: StepId[] = ['setup', 'read', 'rewrite', 'records', 'bench', 'checks', 'case'];
 
 /**
  * Derive the whole strip from state.
@@ -66,6 +66,11 @@ export function deriveSteps(s: WorkflowState): Step[] {
          image only gives the checks something to compare with. */
       case 'bench':
       case 'checks':
+        return { id, enabled: true, blockedBy: null };
+
+      /* CASE: a fault being tracked down. Never gated - a case can be opened, and its record
+         read, with no cable at all; the steps that need a session say so where they are. */
+      case 'case':
         return { id, enabled: true, blockedBy: null };
 
       case 'records':

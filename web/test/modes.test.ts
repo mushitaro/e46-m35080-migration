@@ -16,7 +16,7 @@ describe('the modes', () => {
     expect(new Set(listed).size).toBe(listed.length);
     for (const m of MODES) for (const s of MODE_STEPS[m]) expect(modeOf(s)).toBe(m);
     expect(MODE_STEPS.chip).toEqual(['setup', 'read', 'rewrite', 'records']);
-    expect(MODE_STEPS.test).toEqual(['bench', 'checks']);
+    expect(MODE_STEPS.test).toEqual(['bench', 'checks', 'case']);
   });
 
   it('gives CHIP the UNO bridge and TEST the cluster link', () => {

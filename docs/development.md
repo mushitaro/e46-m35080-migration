@@ -16,12 +16,17 @@ web/                      Next.js 16 + React 19 + Tailwind v4 PWA
                           (CHIP / TEST) · features (the registry) · hardware (the UNO pin map)
                           · clusterBench (the TEST bench)
   lib/kombi               the cluster over DS2: telegrams, decode, mayRun, the simulated
-                          cluster, the link, the checks, the report, the bit names
+                          cluster (and its faults), the link, the checks, the report, the bit
+                          names · watch / hold (reads repeated, a lamp held, a needle swept) ·
+                          observe (what a person saw or measured) · probe (their records)
+  lib/diagnosis           CASE: the record (case), the playbooks, the rules (assess), the
+                          store (IndexedDB, this device only), PRACTICE's answers
   lib/ncs                 coding: which definition a chip was coded with, its rows,
                           planCoding, and what REWRITE's coding section derives
   lib/refdata             the reference data's types, validation and loading
   lib/hub                 the hub, derived per link: bridge (with the job), cluster
-  lib/hooks               useM35080Link (the one write path to the chip), useKombiLink
+  lib/hooks               useM35080Link (the one write path to the chip), useKombiLink,
+                          useCases
   lib/copy                chrome words (one language), and JA/EN prose per surface
   lib/sync                SYNC, the error records, the one way to the API (owner-sync.ts is a kit copy)
   packages/ds2-core       the DS2 core, vendored from E46M3 /// MONITORING (VENDOR.json pins it)
@@ -36,8 +41,9 @@ web/                      Next.js 16 + React 19 + Tailwind v4 PWA
   test                    domain, codec, device simulators, workflow, hubs, coding, TEST
 tools/refdata/            the reference-data generator (Python) and its tests
 docs/                     HARDWARE.md (UNO wiring, BOM) · PROTOCOL.md (bridge wire format) ·
-                          BENCH.md (the TEST bench) · CODING.md (the coding rules) ·
-                          guide.md (how it works) · development.md (this)
+                          BENCH.md (the TEST bench) · DIAGNOSIS.md (CASE: the design and what
+                          is unmeasured) · CODING.md (the coding rules) · guide.md (how it
+                          works) · development.md (this)
 scripts/                  check-public-tree.mjs · check-bmw-data.mjs — what may not be committed
 ```
 
