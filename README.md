@@ -48,7 +48,7 @@ With MOROMI, signed in, also:
 
 - **The coding definitions and TEST's names**, without a file of your own. They are made from BMW's data, so they are served to signed-in owners only.
 - **SYNC**: your records in your account, to open on another device. A record of each failure is filed, so that a fault can be looked into.
-- **ASSISTANT** (TEST, experimental): your own AI works on the bench with you through the Matrix connector, once you turn on `AI` in the header. It reads the cluster and the CASE record at any time and writes to the record. It lights a lamp or sweeps a needle only after you have confirmed ON THE BENCH on the screen, it has read back what it will move, and you have said yes; anyone can stop it. It cannot write the chip, connect a cable or save a file, and its answers never carry the VIN, the mileage or the EEPROM's contents.
+- **ASSISTANT** (TEST, experimental): your own AI works on the bench with you through the Matrix connector, once you turn on `ACW` in the header. It reads the cluster and the CASE record at any time and writes to the record. It lights a lamp or sweeps a needle only after you have confirmed ON THE BENCH on the screen, it has read back what it will move, and you have said yes; anyone can stop it. It cannot write the chip, connect a cable or save a file, and its answers never carry the VIN, the mileage or the EEPROM's contents.
 
 ## Safety
 

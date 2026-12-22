@@ -1,5 +1,5 @@
 /**
- * ASSISTANT's words: the header's AI switch, what turning it on sends, and the line that says what
+ * ASSISTANT's words: the header's ACW switch, what turning it on sends, and the line that says what
  * the assistant just did.
  *
  * The notice (`consent`) is the family's five items (tsunagi-m-chrome section 2): what is sent, the
@@ -16,7 +16,6 @@ import type { BridgeState, BridgeWhy } from '@/lib/assist/bridgeClient';
 
 export const ASSIST_WORDS = {
   name: 'ASSISTANT',
-  ai: 'AI',
   switchHere: 'SWITCH HERE',
 } as const;
 
@@ -71,7 +70,7 @@ const JA: AssistCopy = {
   needsNotice: '初回のお知らせに答えると使えます。',
   needsSignIn: 'サインインすると使えます。',
   needsUnknown: 'サインインを確かめられないため、今は使えません。',
-  where: 'オンとオフは、ヘッダーの AI で切り替えます。',
+  where: 'オンとオフは、ヘッダーの ACW で切り替えます。',
   calls: (n) => `答えた問い合わせ ${n} 件`,
   refusedCatalog: (reason) => `中継が道具の一覧を受け取りませんでした：${reason}`,
   consent: {
@@ -99,7 +98,7 @@ const JA: AssistCopy = {
         body: 'チップへの書き込み、ケーブルの接続と許可、ON THE BENCH の確認、ファイルの保存。これらは、あなたが画面で行います。',
       },
     ],
-    off: 'いつでもヘッダーの AI でオフにできます。',
+    off: 'いつでもヘッダーの ACW でオフにできます。',
     turnOn: 'オンにする',
   },
   did: (what) => `AI：${what}`,
@@ -154,7 +153,7 @@ const EN: AssistCopy = {
   needsNotice: 'Answer the first-run notice to use it.',
   needsSignIn: 'Sign in to use it.',
   needsUnknown: 'The sign-in cannot be checked, so it cannot be used now.',
-  where: 'It is switched on and off with AI in the header.',
+  where: 'It is switched on and off with ACW in the header.',
   calls: (n) => `${n} request(s) answered`,
   refusedCatalog: (reason) => `The relay did not take the tool list: ${reason}`,
   consent: {
@@ -182,7 +181,7 @@ const EN: AssistCopy = {
         body: 'Write the chip, connect or permit a cable, confirm ON THE BENCH, or save a file. You do those on the screen.',
       },
     ],
-    off: 'You can turn it off at any time with AI in the header.',
+    off: 'You can turn it off at any time with ACW in the header.',
     turnOn: 'Turn on',
   },
   did: (what) => `AI: ${what}`,

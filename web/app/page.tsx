@@ -42,7 +42,6 @@ import { deriveSteps, recommend, type StepId } from '@/lib/domain/workflow';
 import { MODE_STEPS, modeLock, modeOf, selectableModes, type AppMode } from '@/lib/domain/modes';
 import { enabledSurfaces } from '@/lib/domain/features';
 import { usePreviewSurfaces } from '@/lib/domain/variant';
-import { VariantBadge } from '@/components/VariantBadge';
 import { AiSwitch, AssistantSection } from '@/components/AiSwitch';
 import { PrivacyLink } from '@/components/PrivacyLink';
 import { SyncPanel } from '@/components/SyncPanel';
@@ -1055,7 +1054,6 @@ export default function Page() {
         <div className="ml-auto flex shrink-0 items-center gap-3">
           <PrivacyLink />
           <CreditsButton onOpen={() => setCreditsOpen(true)} />
-          <VariantBadge />
           <AiSwitch assistant={assistant} />
         </div>
       </header>
