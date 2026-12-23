@@ -1,17 +1,18 @@
 'use client';
 
 /**
- * AI - the one switch for the owner's assistant, right of the ACW badge in the header: the same
- * place in every M tool (tsunagi-m-chrome section 2, operator 2026-10-28). There is no other;
+ * ACW - the one switch for the owner's assistant, in the header, the same in every M tool
+ * (tsunagi-m-chrome section 2, operator 2026-12-22). It was an `AI` beside the badge while the
+ * badge said WORKS; ACW is AGENTS Co-WORKS, so the two said one thing twice. There is no other;
  * RECORDS > SYNC shows the state and says where the switch is (AssistantSection below).
  *
  * A switch, not a link: `role="switch"` and `aria-checked`. Off, a press shows what turning it on
  * sends, and turns it on only when that is agreed; on, a press turns it off. Its look is its state,
- * in tint alone, as the badge beside it: blue when the assistant can reach this tab, a pulse while
+ * in tint alone: blue when the assistant can reach this tab, a pulse while
  * connecting, amber when another device has it, slate when off. No outline in any state. Every
- * state keeps the same box, so the header does not move.
+ * state keeps the same word and box, so the header does not move. `after` widens what a finger can hit.
  *
- * Not drawn outside the ACW build. Drawn but disabled until the first-run notice is answered and
+ * Outside the ACW build it is the plain badge (VariantBadge). Disabled, but not faded, until the first-run notice is answered and
  * an owner is signed in, with the reason in its title - the AI features are for a signed-in owner
  * (lib/hooks/useAssistant.ts).
  *
@@ -25,6 +26,8 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bot } from 'lucide-react';
 import { LABEL, Section, TextButton } from '@/components/ui';
+import { VariantBadge } from '@/components/VariantBadge';
+import { useBuildLabel } from '@/lib/domain/variant';
 import { ASSIST_WORDS, assistCopy } from '@/lib/copy/assist';
 import { CHROME } from '@/lib/copy/chrome';
 import type { BridgeState } from '@/lib/assist/bridgeClient';
@@ -67,7 +70,8 @@ export function AiSwitch({ assistant: a }: { assistant: UseAssistant }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [asking]);
 
-  if (!a.preview) return null;
+  const label = useBuildLabel();
+  if (!a.preview || !label) return <VariantBadge />;
   const state: BridgeState = a.on ? a.status.state : 'off';
   const title = `${ASSIST_WORDS.name}: ${assistantSentence(a)}${a.allowed ? ` ${a.on ? c.pressOff : c.pressOn}` : ''}`;
 
@@ -77,13 +81,13 @@ export function AiSwitch({ assistant: a }: { assistant: UseAssistant }) {
         type="button"
         role="switch"
         aria-checked={a.on}
-        aria-label={ASSIST_WORDS.name}
+        aria-label={`${label} ${ASSIST_WORDS.name}`}
         title={title}
         disabled={!a.allowed}
         onClick={() => (a.on ? a.setOn(false) : setAsking(true))}
-        className={`shrink-0 rounded px-1.5 py-0.5 transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${LABEL} ${LOOK[state]}`}
+        className={`relative after:absolute after:-inset-2 after:content-[''] shrink-0 rounded px-1.5 py-0.5 transition-colors disabled:cursor-not-allowed ${LABEL} ${LOOK[state]}`}
       >
-        {ASSIST_WORDS.ai}
+        {label}
       </button>
       {asking &&
         createPortal(

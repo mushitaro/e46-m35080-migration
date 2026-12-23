@@ -71,7 +71,7 @@ const OUTLINE_ALLOWED = new Set([
     'components/ModeCorner.tsx',
     // CREDITS (who this is built on, and the MESH colophon), opened from the header's MEDAL.
     'components/CreditsDialog.tsx',
-    // ASSISTANT's notice (what turning it on sends), opened from the header's AI switch.
+    // ASSISTANT's notice (what turning it on sends), opened from the header's ACW switch.
     'components/AiSwitch.tsx',
     // The hub ring is a STATE indicator, not a frame. Named here so a second
     // ring cannot appear without this list changing.

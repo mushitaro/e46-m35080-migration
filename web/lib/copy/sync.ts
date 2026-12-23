@@ -162,7 +162,7 @@ const JA = {
        in step with what lib/assist/tools.ts and bench.ts answer. */
     assistantTitle: 'ASSISTANT（AI アシスタントとの連携）',
     assistant: 'あなたが接続した AI アシスタントが問い合わせたことへの答え：タブの状態、机上のメーターから読んだ値、CASE の記録。VIN、走行距離、EEPROM の中身は答えに入れません。',
-    assistantWhen: 'ヘッダーの AI をオンにしている間、アシスタントが問い合わせたときだけ、中継を通してそのアシスタントへ送ります。初期設定はオフで、オンにする前に内容をお知らせします。運営者のサーバーには保存しません。',
+    assistantWhen: 'ヘッダーの ACW をオンにしている間、アシスタントが問い合わせたときだけ、中継を通してそのアシスタントへ送ります。初期設定はオフで、オンにする前に内容をお知らせします。運営者のサーバーには保存しません。',
     purposeTitle: '使いみち',
     purpose: 'ご本人が別の端末で記録を開くため、そして不具合を調べてツールを直すためだけに使います。',
     whereTitle: '保存先と、見られる人',
@@ -256,7 +256,7 @@ const EN: SyncCopy = {
     alsoSent: 'Both carry the app version; error records also carry the browser type.',
     assistantTitle: 'ASSISTANT (your AI assistant)',
     assistant: 'answers to what the AI assistant you connected asks: the state of the tab, values read from the cluster on the bench, the CASE record. The VIN, the odometer and the contents of the EEPROM are not put in an answer.',
-    assistantWhen: 'Sent to that assistant, through the relay, only while AI in the header is on and only when it asks. It is off until you turn it on, and what it sends is shown before it turns on. It is not kept on our server.',
+    assistantWhen: 'Sent to that assistant, through the relay, only while ACW in the header is on and only when it asks. It is off until you turn it on, and what it sends is shown before it turns on. It is not kept on our server.',
     purposeTitle: 'What it is for',
     purpose: 'Only for opening your records on your other devices, and for finding and fixing faults in the tool.',
     whereTitle: 'Where it is kept, and who can see it',

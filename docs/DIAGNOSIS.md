@@ -67,7 +67,7 @@ checked. A case holds no VIN and no chip bytes.
 
 Cases are kept in their own database, apart from the chip records that SYNC uploads, so that a
 case cannot travel that way by accident. **A case is never sent to our server.** With ASSISTANT on
-(the header's AI switch, a signed-in owner only), the owner's own assistant reads the case when it
+(the header's ACW switch, a signed-in owner only), the owner's own assistant reads the case when it
 asks, and writes to it; that goes through the Matrix relay, which keeps neither the question nor
 the answer, to the service the owner connected. The privacy policy says the same under its
 assistant section, and was revised before the link was built.
@@ -133,7 +133,7 @@ met a real cluster.
 | Stage | What | State |
 |---|---|---|
 | 1 | The analogue read, WATCH, HOLD, CYCLE, the vocabulary, the case, four playbooks, the store, the report (schema 3, `probed`), the CASE tab, PRACTICE faults | this change |
-| 2 | An assistant over the Matrix connector (`/mcp/works`, tools named `migration_*`): it reads the case and the cluster's state at any time; it drives only after a person has confirmed ON THE BENCH on the screen, it has read back what it will do, and the person has said yes. It cannot write the chip, permit a new cable, or confirm ON THE BENCH — those have no tool. The VIN is never in a tool's answer | built: the tool table, its rules, the guide and the hello (`web/lib/assist/`), the glue from the tools to the screen's functions (`bench.ts`), the tab's link to the relay (`bridgeClient.ts`, `functions/api/bridge/`) and the header's AI switch. The relay (`matrix-tsunagi`: `migration` as an app of `/mcp/works`) and the platform (`tsunagi-m-platform`: the scopes `migration.read` and `migration.control`) carry it, and all three are deployed (2026-12-21: the platform, relay 0.30.0, m3's relay entry and the tab key, this ACW build at `74.0db68e5`). **Not yet done on a real cluster with a real assistant end to end** — see "Not yet measured" |
+| 2 | An assistant over the Matrix connector (`/mcp/works`, tools named `migration_*`): it reads the case and the cluster's state at any time; it drives only after a person has confirmed ON THE BENCH on the screen, it has read back what it will do, and the person has said yes. It cannot write the chip, permit a new cable, or confirm ON THE BENCH — those have no tool. The VIN is never in a tool's answer | built: the tool table, its rules, the guide and the hello (`web/lib/assist/`), the glue from the tools to the screen's functions (`bench.ts`), the tab's link to the relay (`bridgeClient.ts`, `functions/api/bridge/`) and the header's ACW switch. The relay (`matrix-tsunagi`: `migration` as an app of `/mcp/works`) and the platform (`tsunagi-m-platform`: the scopes `migration.read` and `migration.control`) carry it, and all three are deployed (2026-12-21: the platform, relay 0.30.0, m3's relay entry and the tab key, this ACW build at `74.0db68e5`). **Not yet done on a real cluster with a real assistant end to end** — see "Not yet measured" |
 | 3 | A map of the board: blocks, test points, expected values — per variant and hardware number, from measuring a board, each value with when and how it was measured | the shape of a map and its one rule are written and tested (`web/lib/domain/clusterBoard.ts`); **there is no map**, and the screen does not load one yet |
 
 ### The board map, and SURVEY
@@ -180,7 +180,7 @@ the guide, so the tab lists no tool of that name.
 
 ### The link
 
-ASSISTANT is the header's `AI` switch, in the ACW build, for a signed-in owner, off until they turn
+ASSISTANT is the header's `ACW` switch, in the ACW build, for a signed-in owner, off until they turn
 it on after reading what it sends (`web/components/AiSwitch.tsx`, `web/lib/hooks/useAssistant.ts`).
 
 | Piece | What it does |

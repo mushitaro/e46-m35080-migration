@@ -30,7 +30,7 @@ web/                      Next.js 16 + React 19 + Tailwind v4 PWA
                           (the tools' hands: the hooks) · ticket and bridgeClient (the link
                           to the Matrix relay, for a signed-in owner with ASSISTANT on)
   lib/hooks               useM35080Link (the one write path to the chip), useKombiLink,
-                          useCases, useAssistant (the AI switch)
+                          useCases, useAssistant (the ACW switch)
   lib/copy                chrome words (one language), and JA/EN prose per surface
   lib/sync                SYNC, the error records, the one way to the API (owner-sync.ts is a kit copy)
   packages/ds2-core       the DS2 core, vendored from E46M3 /// MONITORING (VENDOR.json pins it)
