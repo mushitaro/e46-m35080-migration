@@ -10,8 +10,10 @@
  *   - A lever connector is drawn with ALL its ports on one bar, used or not. The bar is the node,
  *     as a breadboard's rail is, and an empty port is room to spare. Which port a wire lands in is
  *     this file's choice (PORT_OF) - on the bench any port of the right connector will do.
- *   - The OBD socket is its MATING FACE, J1962: pins 1-8 across the top, 9-16 across the bottom,
- *     the way the car's socket looks under the dash. That is the standard and not in question.
+ *   - The OBD socket is its MATING FACE, J1962: the wired socket with its holes facing you, wide
+ *     edge up - pins 1-8 across the top, 9-16 across the bottom, the way the car's socket looks
+ *     under the dash. The K+DCAN plug with its pins facing you is the mirror image. That is the
+ *     standard and not in question.
  *   - The cluster side is two things. The wires land on a list of the five pigtail wires the bench
  *     uses - pin, signal, and the wire's colour, which is how it is found in a cut harness. Beside
  *     it, X11175 as seen from the back of the cluster, the way bmwgm5's photo of the board shows
@@ -266,8 +268,9 @@ export function ClusterBenchDiagram({ highlight = null, onSelectWire }: ClusterB
             </g>
           );
         })}
-        {/* Said on the face itself, where no lead crosses it: counted from the back, where a
-            pigtail's wires leave, 16 and 9 swap and 7 and 2 - and the cable has no supply and no K-line. */}
+        {/* Said on the face itself, where no lead crosses it: the socket, its holes facing you - not
+            the cable's plug. Counted from the back, where a pigtail's wires leave, 16 and 9 swap and
+            7 and 2 - and the cable has no supply and no K-line. */}
         <text x={175} y={OBD_BOTTOM - 8} textAnchor="middle" fill="#70707E" fontSize={10} fontFamily="monospace">
           {c.obdView}
         </text>

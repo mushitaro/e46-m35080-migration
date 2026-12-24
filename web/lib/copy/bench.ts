@@ -67,8 +67,8 @@ const JA = {
     'CAN の相手がいない机上では、警告灯がいくつか点いたままになることがあります。故障ではありません。' +
     'ランプの確認では、1 つずつ点けて、見えたかどうかを記録します。',
   leverNode: 'レバー式コネクタは 1 個が 1 つのノードです。どの口に差しても同じです。',
-  obdView: '差し込む側から見た向き',
-  obdFace: 'OBD ソケットは差し込む側・幅の広い辺が上の向き（1 番が左上）。裏側とケーブルのプラグは左右が逆（1 番が右上）。',
+  obdView: 'ソケットの穴を顔に向けた向き',
+  obdFace: 'OBD ソケットは穴を顔に向け、幅の広い辺が上（1 番が左上）。その裏と、K+DCAN のプラグのピン側は、左右が逆（1 番が右上）。',
   clusterFace: 'メータのコネクタは、メータを裏から見た向きです（bmwgm5 の写真と同じ）。外したプラグを差し込み面から見ると左右が逆です。',
   wireLetters: '線色は BMW の略記で、先頭が地の色：SW 黒・BR 茶・RT 赤・GE 黄・GN 緑・BL 青・VI 紫・WS 白',
 
@@ -144,8 +144,8 @@ const EN: typeof JA = {
     'With no CAN partners on the bench, some warning lamps may stay lit. That is the bench, not a fault. ' +
     'The lamp check lights each lamp on its own and records whether you saw it.',
   leverNode: 'A lever connector is one node: any of its ports will do.',
-  obdView: 'seen from the plug-in side',
-  obdFace: "OBD socket: plug-in side, wide edge up, 1 top left. Its back and the cable's plug are mirrored.",
+  obdView: 'socket holes facing you',
+  obdFace: "OBD socket: holes facing you, wide edge up, 1 top left. Its back and K+DCAN plug pins: mirrored, 1 top right.",
   clusterFace: "Cluster connector: from the cluster's back, as bmwgm5's photo; an unplugged plug's face is mirrored.",
   wireLetters: 'Wire colours, base first: SW black, BR brown, RT red, GE yellow, GN green, BL blue, VI violet, WS white',
 

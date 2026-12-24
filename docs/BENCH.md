@@ -109,19 +109,22 @@ first, then the supply's output.
  OBD 7 ─────────► [ K-LINE · 2 ports ] ───────────► X11175 25  (TXD1)
  K+DCAN, plugged into the OBD socket ──USB──► PC
 
- OBD-II socket, seen from the plug-in side, wide edge up - SAE J1962's vehicle connector mating end
- view (its back, and the cable's plug seen face on, are mirrored: 1 top right, 16 bottom left)
+ OBD-II socket, its holes facing you, wide edge up - the plug-in side, SAE J1962's vehicle connector
+ mating end view (its back, and the K+DCAN plug with its pins facing you, are mirrored: 1 top right,
+ 16 bottom left)
   ┌──────────────────────────────┐
    \  1  2  3 [4][5] 6 [7] 8     /
     \  9 10 11 12 13 14 15 [16] /
      └─────────────────────────┘
 ```
 
-The OBD socket is drawn from the plug-in side with its wide edge up — the J1962 face: pins 1–8
-across the top, 9–16 across the bottom, left to right. **From the back, where a pigtail's wires
-leave, left and right swap:** 16 becomes 9 and 7 becomes 2, and the cable is left with no supply
-and no K-line - the cluster still lights, and CONNECT times out. Identify every pigtail wire by
-continuity from the socket's front contacts, never by its colour or by counting from the back.
+The OBD socket is drawn with its holes facing you and its wide edge up — the plug-in side, the
+J1962 face: pins 1–8 across the top, 9–16 across the bottom, left to right. It is the wired socket,
+not the cable's plug: the K+DCAN plug with its pins facing you is the mirror image, 1 top right.
+**From the socket's back, where a pigtail's wires leave, left and right swap too:** 16 becomes 9
+and 7 becomes 2, and the cable is left with no supply and no K-line - the cluster still lights, and
+CONNECT times out. Identify every pigtail wire by continuity from the socket's front contacts, never
+by its colour or by counting from the back.
 The cluster connector is drawn as above, from
 the back of the cluster, beside a list of the five wires it uses; the wires land on the list.
 Which port of a lever connector a wire takes does not matter; the app's drawing picks one so the
