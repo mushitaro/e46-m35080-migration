@@ -30,16 +30,18 @@ const JA = {
     '先に、自分のメータでピン番号を確かめてください。',
   b3Done: '電源を切った状態で、各ピンが自分のコネクタと導通し、+12V と GND の間は導通しない',
 
-  b4Title: 'OBD ソケット',
+  b4Title: 'K+DCAN のコネクタ',
   b4Body:
-    'ソケットの穴が何番かは、ケーブルのプラグを挿す向きに向かい合わせ、プラグの刻印で決めます（プラグの 16 番が入る穴が 16 番）。' +
-    'ピッグテールのどの線がどの穴かは、テスターの導通で確かめます（線色では決めない）。' +
-    '16 番を +12V、4 番と 5 番を GND のコネクタへ差します。7 番とメータ側の 25 番は、2 口のコネクタで 1 つにつなぎます。' +
-    '使わない線は先端を絶縁します。',
-  b4Done: '電源を入れると、差し込む側の接点で OBD 16 と OBD 4・5 の間が 12V。OBD 7 とメータ側の 25 番が導通する',
+    '電源を切ったまま、K+DCAN のコネクタのピンに直接つなぎます。' +
+    'ピンの面を顔に向け、幅の広い辺を上にすると、図と同じ向きです（1 番が右上、16 番が左下）。' +
+    '16 番を +12V、4 番と 5 番を GND のコネクタへつなぎます。7 番とメータ側の 25 番は、2 口のコネクタで 1 つにつなぎます。' +
+    'ほかのピンにはつなぎません。',
+  b4Done:
+    '電源を切った状態で、ピンの面にテスターを当てると、16 番が +12V、4 番と 5 番が GND のコネクタ、7 番がメータ側の 25 番と導通し、' +
+    '+12V と GND の間は導通しない。電源を入れると、16 番と 4・5 番の間が 12V',
 
-  b5Title: 'K+DCAN をつなぐ',
-  b5Body: 'ケーブルを OBD ソケットに差し、切り替えスイッチは E46 で使っている位置（K-line）のまま、USB を PC へつなぎます。',
+  b5Title: 'USB をつなぐ',
+  b5Body: 'ケーブルの切り替えスイッチは E46 で使っている位置（K-line）のまま、K+DCAN の USB を PC へつなぎます。',
   b5Done: 'PC にケーブルの USB シリアルポートが現れる',
 
   b6Title: '通電する',
@@ -67,8 +69,8 @@ const JA = {
     'CAN の相手がいない机上では、警告灯がいくつか点いたままになることがあります。故障ではありません。' +
     'ランプの確認では、1 つずつ点けて、見えたかどうかを記録します。',
   leverNode: 'レバー式コネクタは 1 個が 1 つのノードです。どの口に差しても同じです。',
-  obdView: '差し込む側から見た向き',
-  obdFace: 'OBD ソケットは差し込む側・幅の広い辺が上の向き（1 番が左上）。裏側とケーブルのプラグは左右が逆（1 番が右上）。',
+  obdView: 'ピンの面を顔に向けた向き',
+  obdFace: 'K+DCAN のコネクタはピンの面を顔に向け、幅の広い辺が上（1 番が右上）。線付きソケットの穴の面は左右が逆（1 番が左上）。',
   clusterFace: 'メータのコネクタは、メータを裏から見た向きです（bmwgm5 の写真と同じ）。外したプラグを差し込み面から見ると左右が逆です。',
   wireLetters: '線色は BMW の略記で、先頭が地の色：SW 黒・BR 茶・RT 赤・GE 黄・GN 緑・BL 青・VI 紫・WS 白',
 
@@ -88,6 +90,7 @@ const JA = {
   nKdcanOwned: '車で使っているもの',
   nLeverRails: '+12V と GND に 1 個ずつ。テスト穴にテスターを当てて測れる',
   nLeverKline: 'OBD 7 とメータ側 25 番の中継',
+  nSocketBetween: 'K+DCAN のコネクタに直接つながず、間に入れる場合だけ',
 };
 
 const EN: typeof JA = {
@@ -108,16 +111,18 @@ const EN: typeof JA = {
     "Never solder to the cluster's board. Check each pin number on your own cluster first.",
   b3Done: 'With the supply off, each plug pin is connected to its connector, and nothing connects +12 V to ground',
 
-  b4Title: 'The OBD socket',
+  b4Title: 'The K+DCAN connector',
   b4Body:
-    "Number the socket's holes from the cable's plug: hold it face to face as it goes in, and the hole its pin 16 enters is 16. " +
-    'Find which pigtail wire goes to which hole with a meter, not by its colour. ' +
-    '16 into +12 V, 4 and 5 into ground. 7 and cluster pin 25 meet in the two-port connector. ' +
-    'Insulate the ends you do not use.',
-  b4Done: "With the supply on, OBD 16 reads 12 V to OBD 4 and 5 at the socket's front contacts, and OBD 7 has continuity to cluster pin 25",
+    "With the supply off, wire straight to the pins of the K+DCAN cable's connector. " +
+    'Its pins facing you and its wide edge up, it is as drawn: 1 top right, 16 bottom left. ' +
+    '16 to the +12 V connector, 4 and 5 to the ground connector. 7 and cluster pin 25 meet in the two-port connector. ' +
+    'Nothing goes to the other pins.',
+  b4Done:
+    'With the supply off, a meter on the pins shows 16 connected to the +12 V connector, 4 and 5 to the ground connector, ' +
+    '7 to cluster pin 25, and nothing connecting +12 V to ground. With the supply on, 16 reads 12 V to 4 and 5',
 
-  b5Title: 'Plug in the K+DCAN',
-  b5Body: 'The cable into the socket, its switch where it sits on your E46 (K-line), USB to the PC.',
+  b5Title: 'Plug in the USB',
+  b5Body: "The cable's switch where it sits on your E46 (K-line), its USB to the PC.",
   b5Done: "The PC lists the cable's USB serial port",
 
   b6Title: 'Power on',
@@ -144,8 +149,8 @@ const EN: typeof JA = {
     'With no CAN partners on the bench, some warning lamps may stay lit. That is the bench, not a fault. ' +
     'The lamp check lights each lamp on its own and records whether you saw it.',
   leverNode: 'A lever connector is one node: any of its ports will do.',
-  obdView: 'seen from the plug-in side',
-  obdFace: "OBD socket: plug-in side, wide edge up, 1 top left. Its back and the cable's plug are mirrored.",
+  obdView: 'pins facing you',
+  obdFace: "K+DCAN connector: pins facing you, wide edge up, 1 top right. A wired socket's holes: mirrored, 1 top left.",
   clusterFace: "Cluster connector: from the cluster's back, as bmwgm5's photo; an unplugged plug's face is mirrored.",
   wireLetters: 'Wire colours, base first: SW black, BR brown, RT red, GE yellow, GN green, BL blue, VI violet, WS white',
 
@@ -164,6 +169,7 @@ const EN: typeof JA = {
   nKdcanOwned: 'The one you use on the car',
   nLeverRails: 'One for +12 V, one for ground. A meter probe fits the test slot',
   nLeverKline: 'Joins OBD 7 to cluster pin 25',
+  nSocketBetween: "Only if you put one between, instead of wiring the K+DCAN connector's pins directly",
 };
 
 export function b(): typeof JA {
@@ -197,6 +203,7 @@ export function benchPartNote(note: string | undefined): string | null {
     'kdcan-owned': c.nKdcanOwned,
     'lever-rails': c.nLeverRails,
     'lever-kline': c.nLeverKline,
+    'socket-between': c.nSocketBetween,
   };
   return map[note] ?? null;
 }

@@ -255,9 +255,8 @@ export const CHROME = {
     output: 'OUTPUT',
     fuse: '1 A',
     cluster: 'CLUSTER X11175',
-    obd: 'OBD-II',
-    kdcan: 'K+DCAN',
-    plugsIn: 'PLUGS IN HERE',
+    /* the cable's own OBD-II connector, wired pin by pin */
+    kdcan: 'K+DCAN CONNECTOR',
     serial: '9600 8E1',
   },
 

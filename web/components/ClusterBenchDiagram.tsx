@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * The TEST bench, drawn: the supply and its fuse, the three lever connectors, the OBD socket and
- * the cluster plug.
+ * The TEST bench, drawn: the supply and its fuse, the three lever connectors, the K+DCAN cable's
+ * connector and the cluster plug.
  *
  * Every wire, end, pin and port count comes from lib/domain/clusterBench.ts; this file only decides
  * WHERE to draw them. Three drawing decisions carry meaning:
@@ -10,8 +10,10 @@
  *   - A lever connector is drawn with ALL its ports on one bar, used or not. The bar is the node,
  *     as a breadboard's rail is, and an empty port is room to spare. Which port a wire lands in is
  *     this file's choice (PORT_OF) - on the bench any port of the right connector will do.
- *   - The OBD socket is its MATING FACE, J1962: pins 1-8 across the top, 9-16 across the bottom,
- *     the way the car's socket looks under the dash. That is the standard and not in question.
+ *   - The OBD-II connector is the K+DCAN CABLE'S OWN, its pins facing you, wide edge up: 8-1
+ *     across the top, 16-9 across the bottom (obdSlot), because the bench wires those pins
+ *     directly (the operator, 2026-12-24). A socket's holes, the car's among them, are the mirror
+ *     image. J1962 is the standard and not in question; which face is drawn is what must be said.
  *   - The cluster side is two things. The wires land on a list of the five pigtail wires the bench
  *     uses - pin, signal, and the wire's colour, which is how it is found in a cut harness. Beside
  *     it, X11175 as seen from the back of the cluster, the way bmwgm5's photo of the board shows
@@ -22,7 +24,7 @@
  *     K-line, which is what lets the wires reach them without crossing one another.
  *
  * Wires are drawn square, with a dot only where a wire ends: a crossing without a dot is not a
- * connection. There are two, both on the OBD 16 lead.
+ * connection. There is one: the OBD 16 lead over the supply's ground lead.
  */
 
 import type { ReactNode } from 'react';
@@ -34,6 +36,7 @@ import {
   CLUSTER_PINS,
   X11175_ROWS,
   endLabel,
+  obdSlot,
   x11175Slot,
   type BenchWire,
   type BenchWireId,
@@ -72,7 +75,7 @@ const port = (end: ConnectorEnd, i: number): P => ({ x: LEVER[end].x0 + i * LEVE
 
 /**
  * Which port each wire takes at its connector. Chosen for the drawing, not the bench: the ground
- * connector's ports line up over OBD 4 and 5, and port 1 there is the spare.
+ * connector's ports line up over OBD 5 and 4, and port 1 there is the spare.
  */
 const PORT_OF: Partial<Record<BenchWireId, number>> = {
   feed: 0,
@@ -81,23 +84,28 @@ const PORT_OF: Partial<Record<BenchWireId, number>> = {
   kl15: 3,
   klr: 4,
   'ground-lead': 0,
-  'obd-4': 2,
-  'obd-5': 3,
+  'obd-5': 2,
+  'obd-4': 3,
   'cluster-gnd': 4,
   'obd-7': 0,
   'k-line': 1,
 };
 
-/* ---- the OBD socket: J1962 mating face ---- */
+/* ---- the K+DCAN cable's connector: J1962, its pins facing you ---- */
 const OBD_TOP = 300;
 const OBD_BOTTOM = 420;
-const obdPin = (n: number): P =>
-  n <= 8 ? { x: 50 + (n - 1) * 36, y: 335 } : { x: 68 + (n - 9) * 32, y: 385 };
+const obdPin = (n: number): P => {
+  const s = obdSlot(n);
+  return s.row === 'top' ? { x: 50 + s.column * 36, y: 335 } : { x: 68 + s.column * 32, y: 385 };
+};
+/** The lane between the two rows of pins, where a lead crosses the face without crossing a number. */
+const OBD_LANE_Y = 360;
 const OBD_PIN_R = 10;
 /** Where a lead meets a pin of the face: on the pin's rim, so its number stays readable. */
-const obdRim = (n: number, from: 'above' | 'right'): P => {
+const obdRim = (n: number, from: 'above' | 'below' | 'left'): P => {
   const p = obdPin(n);
-  return from === 'above' ? { x: p.x, y: p.y - OBD_PIN_R } : { x: p.x + OBD_PIN_R, y: p.y };
+  if (from === 'left') return { x: p.x - OBD_PIN_R, y: p.y };
+  return { x: p.x, y: from === 'above' ? p.y - OBD_PIN_R : p.y + OBD_PIN_R };
 };
 
 /* ---- the cluster plug: the wires it uses, and its face seen from the back of the cluster ---- */
@@ -125,7 +133,6 @@ const WIRE_HEX: Record<WireLetter, string> = {
   WS: '#F2F2F5',
 };
 
-const KDCAN = { x: 40, y: 446, w: 260, h: 42 };
 const PC = { x: 120, y: 540, w: 100, h: 36 };
 
 /** Where a wire meets its connector: the port PORT_OF gives it. */
@@ -155,12 +162,20 @@ const ROUTES: Record<BenchWireId, P[]> = {
     { x: 448, y: clusterPin(1).y },
     clusterPin(1),
   ],
-  'obd-16': [at('obd-16'), { x: at('obd-16').x, y: 270 }, { x: 345, y: 270 }, { x: 345, y: obdPin(16).y }, obdRim(16, 'right')],
+  // Round the outside, left of the face: 16 is its bottom left corner.
+  'obd-16': [at('obd-16'), { x: at('obd-16').x, y: 197 }, { x: 10, y: 197 }, { x: 10, y: obdPin(16).y }, obdRim(16, 'left')],
   'obd-4': [at('obd-4'), obdRim(4, 'above')],
   'obd-5': [at('obd-5'), obdRim(5, 'above')],
-  'obd-7': [at('obd-7'), { x: obdPin(7).x, y: at('obd-7').y }, obdRim(7, 'above')],
+  // Under 7 and out to the right between the rows: over the top it would cross the leads to 5 and 4.
+  'obd-7': [
+    at('obd-7'),
+    { x: 345, y: at('obd-7').y },
+    { x: 345, y: OBD_LANE_Y },
+    { x: obdPin(7).x, y: OBD_LANE_Y },
+    obdRim(7, 'below'),
+  ],
   'k-line': [at('k-line'), { x: 438, y: at('k-line').y }, { x: 438, y: clusterPin(25).y }, clusterPin(25)],
-  usb: [{ x: 170, y: KDCAN.y + KDCAN.h }, { x: 170, y: PC.y }],
+  usb: [{ x: 170, y: OBD_BOTTOM }, { x: 170, y: PC.y }],
 };
 
 /** Square corners, softened: a path through `pts` with each corner rounded by `r`. */
@@ -237,10 +252,10 @@ export function ClusterBenchDiagram({ highlight = null, onSelectWire }: ClusterB
         <Lever key={end} end={end} label={endLabel(end)} on={anyLit((w) => w.from === end || w.to === end)} />
       ))}
 
-      {/* ================= OBD socket, mating face ================= */}
-      <Dim on={anyLit((w) => touches(w, 'obd'))}>
+      {/* ================= the K+DCAN cable's connector, its pins facing you ================= */}
+      <Dim on={anyLit((w) => touches(w, 'obd') || touches(w, 'kdcan'))}>
         <text x={20} y={OBD_TOP - 8} fill="#C6C6CF" fontSize={12} fontFamily="monospace">
-          {CHROME.bench.obd}
+          {CHROME.bench.kdcan}
         </text>
         <path
           d={`M 20 ${OBD_TOP} L 330 ${OBD_TOP} L 308 ${OBD_BOTTOM} L 42 ${OBD_BOTTOM} Z`}
@@ -266,28 +281,20 @@ export function ClusterBenchDiagram({ highlight = null, onSelectWire }: ClusterB
             </g>
           );
         })}
-        {/* Said on the face itself, where no lead crosses it: counted from the back, where a
-            pigtail's wires leave, 16 and 9 swap and 7 and 2 - and the cable has no supply and no K-line. */}
+        {/* Said on the face itself, where no lead crosses it. Read the other way round - as a
+            socket's holes - 16 and 9 swap and 7 and 2, and the cable has no supply and no K-line. */}
         <text x={175} y={OBD_BOTTOM - 8} textAnchor="middle" fill="#70707E" fontSize={10} fontFamily="monospace">
           {c.obdView}
         </text>
       </Dim>
 
-      {/* The cable plugs into the face; its USB lead goes to the PC. */}
+      {/* The cable runs from the connector to the PC. */}
       <Dim on={lit('usb')}>
-        <rect x={KDCAN.x} y={KDCAN.y} width={KDCAN.w} height={KDCAN.h} rx={6} fill="#101015" stroke="#2A2A33" />
-        <text x={KDCAN.x + 14} y={KDCAN.y + 26} fill="#DFDFE6" fontSize={12} fontFamily="monospace">
-          {CHROME.bench.kdcan}
-        </text>
-        <line x1={170} y1={KDCAN.y} x2={170} y2={OBD_BOTTOM + 6} stroke={INK} strokeWidth={1.5} strokeDasharray="3 3" />
-        <text x={180} y={KDCAN.y - 8} fill="#70707E" fontSize={10} fontFamily="monospace">
-          {CHROME.bench.plugsIn}
-        </text>
         <rect x={PC.x} y={PC.y} width={PC.w} height={PC.h} rx={4} fill="#0A0A0D" stroke="#2A2A33" />
         <text x={PC.x + PC.w / 2} y={PC.y + 23} textAnchor="middle" fill="#C6C6CF" fontSize={12} fontFamily="monospace">
           {endLabel('pc')}
         </text>
-        <text x={180} y={(KDCAN.y + KDCAN.h + PC.y) / 2 + 4} fill="#70707E" fontSize={10} fontFamily="monospace">
+        <text x={180} y={(OBD_BOTTOM + PC.y) / 2 + 4} fill="#70707E" fontSize={10} fontFamily="monospace">
           {BENCH_ELECTRICAL.serial}
         </text>
       </Dim>

@@ -10,6 +10,7 @@ import {
   OBD_PINS,
   X11175_ROWS,
   endLabel,
+  obdSlot,
   x11175Slot,
   type BenchEnd,
 } from '@/lib/domain/clusterBench';
@@ -90,6 +91,29 @@ describe('the bench wiring', () => {
     // Every wire is lit by some step, so no wire is only ever shown dimmed.
     const lit = new Set(BENCH_STEPS.flatMap((s) => s.highlight ?? []));
     for (const id of ids) expect(lit.has(id), id).toBe(true);
+  });
+});
+
+describe("the K+DCAN cable's connector", () => {
+  const left = (row: 'top' | 'bottom') =>
+    Array.from({ length: 16 }, (_, i) => i + 1)
+      .filter((n) => obdSlot(n).row === row)
+      .sort((x, y) => obdSlot(x).column - obdSlot(y).column);
+
+  it('is drawn with its pins facing you: 8-1 over 16-9, left to right', () => {
+    // Mirrored, +12 V would be drawn on 9: the pins are written out here, not computed.
+    expect(left('top')).toEqual([8, 7, 6, 5, 4, 3, 2, 1]);
+    expect(left('bottom')).toEqual([16, 15, 14, 13, 12, 11, 10, 9]);
+    expect(() => obdSlot(0)).toThrow(RangeError);
+    expect(() => obdSlot(17)).toThrow(RangeError);
+  });
+
+  it('is drawn the same way in docs/BENCH.md, with the pins the bench wires in brackets', () => {
+    const doc = fs.readFileSync(path.join(process.cwd(), '..', 'docs', 'BENCH.md'), 'utf8');
+    const rows = doc.split(/\r?\n/).filter((l) => /^\s+\\[\s\d[\]]+\/$/.test(l));
+    expect(rows.map((l) => (l.match(/\d+/g) ?? []).map(Number))).toEqual([left('top'), left('bottom')]);
+    const wired = rows.flatMap((l) => [...l.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])));
+    expect(wired.sort((x, y) => x - y)).toEqual(OBD_PINS.map((p) => p.pin));
   });
 });
 
@@ -190,9 +214,11 @@ describe('the bench parts', () => {
 
   it('includes the fuse, the plug and the cable the procedure uses', () => {
     const ids = BENCH_PARTS.parts.map((p) => p.id);
-    for (const id of ['bench-psu-12v', 'fuse-holder-1a', 'obd2-female-socket', 'cluster-plug-x11175', 'kdcan-cable']) {
+    for (const id of ['bench-psu-12v', 'fuse-holder-1a', 'cluster-plug-x11175', 'kdcan-cable']) {
       expect(ids).toContain(id);
     }
+    // The K+DCAN connector is wired directly, so a socket is only for someone who puts one between.
+    expect(BENCH_PARTS.parts.filter((p) => !p.required).map((p) => p.id)).toEqual(['obd2-female-socket']);
   });
 
   it('buys one lever connector for each the wiring uses, with as many ports', () => {

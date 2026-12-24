@@ -1,5 +1,5 @@
 {
-  "_comment": "Bill of materials for the TEST bench (docs/BENCH.md): a cluster out of the car on a 12 V supply, reached through the K+DCAN cable. Every joint is a lever connector, one lever-connector-<ports> per BENCH_CONNECTORS entry (bench.test.ts holds the two together). Same schema as parts.json; productId stays null until a product is chosen, and the list then shows the search term.",
+  "_comment": "Bill of materials for the TEST bench (docs/BENCH.md): a cluster out of the car on a 12 V supply, reached through the K+DCAN cable. Wires meet in lever connectors, one lever-connector-<ports> per BENCH_CONNECTORS entry (bench.test.ts holds the two together). What holds a wire on a pin of the K+DCAN connector is not settled, so no part is listed for it. Same schema as parts.json; productId stays null until a product is chosen, and the list then shows the search term.",
   "parts": [
     {
       "id": "bench-psu-12v",
@@ -16,13 +16,6 @@
       "note": "fuse-in-feed",
       "productId": null,
       "searchQuery": "inline fuse holder 5x20mm with wire leads 1A fuse"
-    },
-    {
-      "id": "obd2-female-socket",
-      "required": true,
-      "qty": 1,
-      "productId": null,
-      "searchQuery": "OBD2 16 pin female connector pigtail cable"
     },
     {
       "id": "cluster-plug-x11175",
@@ -69,6 +62,14 @@
       "qty": 1,
       "productId": null,
       "searchQuery": "digital multimeter continuity"
+    },
+    {
+      "id": "obd2-female-socket",
+      "required": false,
+      "qty": 1,
+      "note": "socket-between",
+      "productId": null,
+      "searchQuery": "OBD2 16 pin female connector pigtail cable"
     }
   ]
 }
