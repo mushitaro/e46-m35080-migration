@@ -188,11 +188,11 @@ document to it):
 | 12 V supply + → **1 A fuse** | +12 V lever connector | everything positive |
 | +12 V lever connector | cluster X11175 pins 4, 5 and 6 | KL30, KL15, KL R — on together |
 | supply − → ground lever connector | X11175 pin 1 | ground |
-| +12 V / ground lever connectors | OBD-II socket pin 16 / pins 4, 5 | the cable's power |
-| OBD-II pin 7 → 2-port lever connector | X11175 pin 25 | K-line (DS2) |
+| +12 V / ground lever connectors | K+DCAN connector (OBD-II) pin 16 / pins 4, 5 | the cable's power |
+| K+DCAN connector pin 7 → 2-port lever connector | X11175 pin 25 | K-line (DS2) |
 
-Every joint is a lever connector, one node each like a breadboard's rail, so nothing is soldered.
-There is no ignition switch: the supply's output is the key.
+Wires meet in lever connectors, one node each like a breadboard's rail, and the K+DCAN cable's own
+connector is wired pin by pin. There is no ignition switch: the supply's output is the key.
 
 **The X11175 pin numbers, where they sit and their wire colours come from one public source
 (bmwgm5) and are unverified** — the app marks them so until they have been checked on a real

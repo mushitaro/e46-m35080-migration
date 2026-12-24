@@ -25,7 +25,7 @@ const SILENCE_JA: Record<LineSilence, SilenceCopy> = {
     headline: '送った電文がケーブルに戻ってきません',
     what: 'IDENT を送りましたが、その電文がケーブル自身に戻ってきません。ケーブルが K-line を動かしておらず、メータには何も届いていません。',
     checks: [
-      'OBD 16 と OBD 4・5 の間が 12V か。16 番の穴は、ケーブルのプラグを向かい合わせたときにプラグの 16 番が入る穴（裏から数えると 9 番と取り違えます）。ケーブルの K-line 側は OBD 16 から電源をとります',
+      'OBD 16 と OBD 4・5 の間が 12V か。16 番は、K+DCAN のコネクタのピンの面を顔に向け、幅の広い辺を上にしたときの左下（左右を逆に数えると 9 番と取り違えます）。ケーブルの K-line 側は OBD 16 から電源をとります',
       '選んだポートが K+DCAN のものか（他の USB シリアル機器ではないか）',
       'OBD 7（K-LINE のコネクタ）が +12V に触れていないか',
       'ケーブルの切り替えスイッチが K-line 側か',
@@ -44,7 +44,7 @@ const SILENCE_JA: Record<LineSilence, SilenceCopy> = {
     headline: '電文は線に出ましたが、メータが答えません',
     what: 'IDENT は K-line に出て、ケーブルに戻ってきました（ケーブルは線を動かしています）。メータが答えていません。',
     checks: [
-      'OBD 7 とメータの 25 番（白/紫）が導通しているか（K-LINE のコネクタ）。7 番の穴は、プラグの 7 番が入る穴（裏から数えると 2 番と取り違えます）',
+      'OBD 7 とメータの 25 番（白/紫）が導通しているか（K-LINE のコネクタ）。7 番は、K+DCAN のコネクタのピンの面を顔に向け、幅の広い辺を上にしたときの、上の段の左から 2 つめ（左右を逆に数えると 2 番と取り違えます）',
       'メータの 5 番（KL15）と 6 番（KL R）が 12V か',
       'ケーブルの切り替えスイッチを K-line 側にする（ケーブルの中で 7・8 番がつながる）',
       '25 番が本当に TXD1 か。メータのピン番号は実物で確かめていません',
@@ -62,7 +62,7 @@ const SILENCE_EN: typeof SILENCE_JA = {
     headline: 'the telegram did not come back to the cable',
     what: 'IDENT was sent, but it did not come back to the cable itself. The cable is not driving the K-line, so nothing reached the cluster.',
     checks: [
-      "OBD 16 reads 12 V to OBD 4 and 5. Hole 16 is the one the cable plug's pin 16 enters, face to face (counted from the back it is mistaken for 9); the cable powers its K-line side from OBD 16",
+      "OBD 16 reads 12 V to OBD 4 and 5. 16 is bottom left on the K+DCAN connector, its pins facing you and wide edge up (counted the other way round it is mistaken for 9); the cable powers its K-line side from OBD 16",
       "The port picked is the K+DCAN's (not another USB serial device)",
       'OBD 7 (the K-LINE connector) is not touching +12 V',
       "The cable's switch is on K-line",
@@ -81,7 +81,7 @@ const SILENCE_EN: typeof SILENCE_JA = {
     headline: 'the telegram went out, and the cluster did not answer',
     what: 'IDENT went out on the K-line and came back to the cable (the cable is driving the line). The cluster did not answer.',
     checks: [
-      "OBD 7 has continuity to cluster pin 25 (white/violet), at the K-LINE connector. Hole 7 is the one the plug's pin 7 enters (counted from the back it is mistaken for 2)",
+      "OBD 7 has continuity to cluster pin 25 (white/violet), at the K-LINE connector. 7 is second from the left in the top row of the K+DCAN connector, its pins facing you and wide edge up (counted the other way round it is mistaken for 2)",
       'Cluster pins 5 (KL15) and 6 (KL R) read 12 V',
       "Put the cable's switch on K-line (it joins 7 and 8 inside the cable)",
       'Pin 25 really is TXD1 - the cluster pin numbers have not been checked on a real cluster',

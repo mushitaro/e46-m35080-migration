@@ -55,12 +55,15 @@ letters with the base colour first, is how it is found in a pigtail cut from a u
 
 ## Built like a breadboard
 
-Every joint on this bench is a **lever connector** (WAGO 221 or similar): lift the lever, push the
+Wires on this bench meet in **lever connectors** (WAGO 221 or similar): lift the lever, push the
 stripped end in, close it. A lever connector is one node, the way a breadboard's rail is — a wire
 in any of its ports is on that node — and its test slot takes a meter probe. Three do the whole
 bench: fused +12 V (5 ports), ground (5 ports), and a 2-port one that joins the cable's K-line to
-the cluster's. The fuse holder's leads and the loose ends of the two pigtails go straight in:
-nothing is soldered, crimped or screwed down.
+the cluster's. The fuse holder's leads and the loose ends of the cluster plug's pigtail go straight
+in.
+
+**The K+DCAN connector is wired directly**, pin by pin, with no OBD socket between. What holds a wire
+on one of its pins is not settled yet, so this document names no part or method for it.
 
 **No ignition switch.** KL15 and KL R go on the fused +12 V with KL30, so the supply's output is
 the key: switched on, the cluster sees battery and ignition together, as with the key turned.
@@ -75,11 +78,11 @@ first, then the supply's output.
 | Inline fuse holder with leads + **1 A fuse** | In the feed, before everything else |
 | Lever connector, 5 ports (WAGO 221-415 or similar), two | One for fused +12 V, one for ground |
 | Lever connector, 2 ports (WAGO 221-412 or similar) | Joins OBD 7 to cluster pin 25 |
-| OBD-II 16-pin **female** socket with leads | The K+DCAN cable plugs into it, as into the car |
 | Mating plug for the cluster connector X11175 (black, 26 pins) | A pigtail cut from a used harness. **Do not solder to the cluster's board.** |
 | Hookup wire | PSU − to the ground connector |
-| K+DCAN cable | The one you use on the car |
+| K+DCAN cable | The one you use on the car. Its own OBD-II connector is what gets wired |
 | Multimeter | To check pins, polarity and the fuse before power |
+| *Optional:* OBD-II 16-pin **female** socket with leads | Only if you put one between, instead of wiring the K+DCAN connector's pins directly |
 
 ## Wiring
 
@@ -107,24 +110,28 @@ first, then the supply's output.
                                               ├──► OBD 4
                                               └──► OBD 5      (one port spare)
  OBD 7 ─────────► [ K-LINE · 2 ports ] ───────────► X11175 25  (TXD1)
- K+DCAN, plugged into the OBD socket ──USB──► PC
+ K+DCAN cable ──USB──► PC
 
- OBD-II socket, its holes facing you, wide edge up - the plug-in side, SAE J1962's vehicle connector
- mating end view (its back, and the K+DCAN plug with its pins facing you, are mirrored: 1 top right,
- 16 bottom left)
+ The K+DCAN cable's own OBD-II connector, its pins facing you, wide edge up: 1 top right, 16 bottom left
   ┌──────────────────────────────┐
-   \  1  2  3 [4][5] 6 [7] 8     /
-    \  9 10 11 12 13 14 15 [16] /
+   \  8 [7] 6 [5][4] 3  2  1     /
+    \ [16] 15 14 13 12 11 10 9  /
      └─────────────────────────┘
 ```
 
-The OBD socket is drawn with its holes facing you and its wide edge up — the plug-in side, the
-J1962 face: pins 1–8 across the top, 9–16 across the bottom, left to right. It is the wired socket,
-not the cable's plug: the K+DCAN plug with its pins facing you is the mirror image, 1 top right.
-**From the socket's back, where a pigtail's wires leave, left and right swap too:** 16 becomes 9
-and 7 becomes 2, and the cable is left with no supply and no K-line - the cluster still lights, and
-CONNECT times out. Identify every pigtail wire by continuity from the socket's front contacts, never
-by its colour or by counting from the back.
+The OBD-II connector is drawn as the K+DCAN cable's own, with its **pins facing you** and its wide
+edge up: 8–1 across the top, 16–9 across the bottom, left to right. **Read it the other way round and
+left and right swap:** 16 becomes 9 and 7 becomes 2, and the cable is left with no supply and no
+K-line - the cluster still lights, and CONNECT times out. Before the USB goes in, check with a meter on
+the pins themselves which one has +12 V.
+
+**With a wired OBD socket between** (optional), its holes facing you are the mirror image of the
+drawing: 1 top left, 16 bottom right - SAE J1962's vehicle connector mating end view. From its back,
+where a pigtail's wires leave, they swap once more. Number its holes from the cable's connector: held
+face to face as it goes in, the hole its pin 16 enters is 16. Identify every pigtail wire by continuity
+from the socket's front contacts, never by its colour or by counting from the back, and insulate the
+ends you do not use.
+
 The cluster connector is drawn as above, from
 the back of the cluster, beside a list of the five wires it uses; the wires land on the list.
 Which port of a lever connector a wire takes does not matter; the app's drawing picks one so the
@@ -152,14 +159,14 @@ Each step says what to do and how you know it is done.
    not use. Check each pin number on your own cluster first.
    *Done when* with the supply off, a meter shows each plug pin connected to its connector and no
    path between +12 V and ground.
-4. **OBD socket.** Number the socket's holes from the cable's plug: hold it face to face as it
-   goes in, and the hole its pin 16 enters is 16 - no drawing and no molding to misread. Find
-   which pigtail wire reaches which hole with a meter. 16 into +12 V, 4 and 5 into ground; 7 and
-   cluster pin 25 meet in the 2-port connector. Insulate the ends you do not use.
-   *Done when* with the supply on, hole 16 reads 12 V to holes 4 and 5, and hole 7 has continuity
-   to cluster pin 25.
-5. **K+DCAN.** Plug the cable into the socket, its switch where it sits on your E46 (K-line),
-   USB to the PC.
+4. **K+DCAN connector.** With the supply off, wire straight to the pins of the cable's connector. Its
+   pins facing you and its wide edge up, it is as drawn: 1 top right, 16 bottom left. 16 to the
+   +12 V connector, 4 and 5 to the ground connector; 7 and cluster pin 25 meet in the 2-port
+   connector. Nothing goes to the other pins.
+   *Done when* with the supply off, a meter on the pins shows 16 connected to the +12 V connector,
+   4 and 5 to the ground connector, 7 to cluster pin 25, and no path between +12 V and ground; and
+   with the supply on, 16 reads 12 V to 4 and 5.
+5. **USB.** The cable's switch where it sits on your E46 (K-line), its USB to the PC.
    *Done when* the PC lists the cable's USB serial port.
 6. **Power on.** Supply output on: KL30, KL15 and KL R come on together, as with the key turned.
    To switch off, STOP the session first, then the output.
@@ -172,8 +179,8 @@ Each step says what to do and how you know it is done.
 - **Check the pin numbers on your own cluster.** See the warning at the top.
 - **Check the polarity** at both connectors before connecting the cluster plug.
 - **Always fit the fuse.** It is the only thing between a miswire and the cluster.
-- **Number the OBD holes from the cable's plug.** Counted from the socket's back, or read off the
-  plug's own face, they are mirrored.
+- **Read the K+DCAN connector with its pins facing you**, wide edge up: 1 is top right, 16 bottom
+  left. A socket's holes facing you are mirrored. Measure which pin has +12 V before the USB goes in.
 - **Insulate the pigtail ends you do not use.** A loose end that touches +12 V feeds a cluster
   input that was never meant to see it, and no fuse stops that.
 - **Never connect the UNO to the cluster.** TEST refuses the UNO's port (USB vendor 0x2341).

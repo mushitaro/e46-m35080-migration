@@ -5,10 +5,13 @@
  * the wire list, the guide and docs/BENCH.md all describe these connections, and bench.test.ts
  * parses the document and fails when the two disagree.
  *
- * Built like a breadboard. Every joint is a lever connector (BENCH_CONNECTORS), and a lever
+ * Built like a breadboard. Wires meet only in lever connectors (BENCH_CONNECTORS), and a lever
  * connector is one node the way a breadboard's rail is: a wire in any of its ports is on that
- * node. The fuse holder's leads and the loose ends of the two pigtails - the cluster plug's and the
- * OBD socket's - push straight in. Nothing is soldered, crimped or screwed down.
+ * node. The fuse holder's leads and the loose ends of the cluster plug's pigtail push straight in.
+ *
+ * The K+DCAN cable's own OBD-II connector is wired directly, pin by pin: no OBD socket between.
+ * What holds a wire on one of its pins is not recorded here or in the document - it has not been
+ * settled, so nothing names a part or a method for it.
  *
  * No ignition switch. KL15 and KL R sit on the fused +12 V beside KL30, so the supply's output is
  * the key: switched on, the cluster sees battery and ignition together, as with the key turned.
@@ -45,8 +48,8 @@ export const BENCH_PINOUT = {
  *   ground        the ground lever connector, tied to psu-
  *   kline         the two-port lever connector joining the cable's K-line to the cluster's
  *   x11175:<n>    a pin of the cluster connector (UNVERIFIED)
- *   obd:<n>       a pin of the OBD-II socket (J1962, female)
- *   kdcan / pc    the cable's plug and the computer at the other end of its USB lead
+ *   obd:<n>       a pin of the K+DCAN cable's OBD-II connector (J1962)
+ *   kdcan / pc    the cable itself and the computer at the other end of its USB lead
  */
 export type BenchEnd =
   | 'psu+'
@@ -162,7 +165,7 @@ export function x11175Slot(pin: number): { column: 'left' | 'right'; row: number
 }
 
 /**
- * The OBD-II socket pins the K+DCAN cable needs: J1962. 7 is the cable's K-line; 8, where the car
+ * The pins of the K+DCAN cable's OBD-II connector the bench wires: J1962. 7 is the cable's K-line; 8, where the car
  * keeps the cluster's line, is not wired on the bench (see the note at the top).
  */
 export const OBD_PINS: readonly ConnectorPin[] = [
@@ -171,6 +174,17 @@ export const OBD_PINS: readonly ConnectorPin[] = [
   { pin: 7, signal: 'K' },
   { pin: 16, signal: '+12V' },
 ];
+
+/**
+ * Where a pin sits on the K+DCAN cable's connector with its PINS FACING YOU, wide edge up: 8-1
+ * across the top and 16-9 across the bottom, left to right, so 1 is top right and 16 bottom left.
+ * Column 0 is the left. A socket's holes facing you (the car's, or a wired one) are the mirror
+ * image, 1 top left. Get this backwards and +12 V lands on 9 instead of 16.
+ */
+export function obdSlot(pin: number): { row: 'top' | 'bottom'; column: number } {
+  if (!Number.isInteger(pin) || pin < 1 || pin > 16) throw new RangeError(`OBD-II has no pin ${pin}`);
+  return pin <= 8 ? { row: 'top', column: 8 - pin } : { row: 'bottom', column: 16 - pin };
+}
 
 /** Numbers worth saying on screen, not only in a document. */
 export const BENCH_ELECTRICAL = {
