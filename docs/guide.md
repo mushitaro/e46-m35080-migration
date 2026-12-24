@@ -217,7 +217,7 @@ not. It adds one read (`0B 0A`, the analogue block, KOMBI46 / KOMBI46R) and no o
 holding, sweeping and watching are the checks' own requests, through the same gate. Cases stay on
 the device and are not sent to our server.
 
-**ASSISTANT** (the `ACW` switch in the header; a signed-in owner, ACW build). With it on, the owner's
+**ASSISTANT** (the `ACW` switch in the header, right after the title; a signed-in owner, ACW build). With it on, the owner's
 own AI reaches the open tab through the Matrix connector (`/mcp/works`, tools named `migration_*`):
 it reads the cluster and the case at any time, writes to the case, and drives a lamp or a needle
 only after a person has confirmed ON THE BENCH on the screen, it has read back what it will move,

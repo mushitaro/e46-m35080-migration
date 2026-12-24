@@ -1034,15 +1034,27 @@ export default function Page() {
               'linear-gradient(to right, #0A9BDB 0 33.333%, #9B84E8 33.333% 66.667%, #F11A22 66.667% 100%)',
           }}
         />
-        <h1 className={`${WORDMARK} text-slate-200`}>
-          E46 M35080{' '}
-          <span className="tracking-tight" aria-hidden="true">
-            <span className="text-blue-500">/</span>
-            <span className="text-indigo-400">/</span>
-            <span className="text-red-500">/</span>
-          </span>{' '}
-          Migration
+        {/* The name gives way from the FRONT, as TUNER's: "E46 M35080" truncates, "/// MIGRATION"
+            never shrinks - the role is what tells the tools on one cable apart. `whitespace-pre`
+            keeps the space before the mark, which a flex item would otherwise collapse. */}
+        <h1 className={`${WORDMARK} flex items-baseline text-slate-200`}>
+          <span className="min-w-0 truncate">E46 M35080</span>
+          <span className="shrink-0 whitespace-pre">
+            {' '}
+            <span className="tracking-tight" aria-hidden="true">
+              <span className="text-blue-500">/</span>
+              <span className="text-indigo-400">/</span>
+              <span className="text-red-500">/</span>
+            </span>{' '}
+            Migration
+          </span>
         </h1>
+        {/* ACW - the assistant's switch - right after the wordmark, in the left group
+            (tsunagi-m-design 5.11, tsunagi-m-chrome section 2; operator, 2026-12-24: it stood at the
+            right end until then). The left of the header is the one place that stays on the screen at
+            every width - the head unit's 683x400, a phone, the desk - so it never goes behind the
+            readouts' `hidden`. It does not shrink; the wordmark's front gives way instead. */}
+        <AiSwitch assistant={assistant} />
         <div className="ml-8 hidden items-center gap-4 whitespace-nowrap border-l border-slate-800 pl-8 font-mono text-[10px] text-slate-500 min-[900px]:flex">
           <span>
             BRIDGE <span className="text-slate-300">{link.info?.firmware ?? '—'}</span>
@@ -1054,7 +1066,6 @@ export default function Page() {
         <div className="ml-auto flex shrink-0 items-center gap-3">
           <PrivacyLink />
           <CreditsButton onOpen={() => setCreditsOpen(true)} />
-          <AiSwitch assistant={assistant} />
         </div>
       </header>
 
