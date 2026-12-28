@@ -4,7 +4,7 @@
 [English](README.md) | 日本語
 <!-- END:readme-switch -->
 
-<!-- readme: reviewed 0.1.0, english 84201302320b -->
+<!-- readme: reviewed 0.1.0, english bd431229a6ba -->
 
 BMW E46 のメーターにある EEPROM（M35080）を読み出し、バックアップし、書き換えて、別の個体へ中身を移します。チップを戻したメーターを、机の上で確かめることもできます。TSUNAGI///M の MIGRATION のツールです。
 
@@ -69,6 +69,8 @@ MOROMI を仕込んだ方は、サインインすると、加えて：
 - アプリの API への経路は `web/lib/sync/ownerApi.ts` の一つ。`web/functions/` は、ゲート（tsunagi-m3 の写し）とその API で、問い合わせは全部、持ち主で絞ります。
 
 長い話：[仕組みの全部](docs/guide.md)、[UNO のベンチ](docs/HARDWARE.md)、[ブリッジの通信](docs/PROTOCOL.md)、[メーターのベンチ](docs/BENCH.md)、[故障の切り分け](docs/DIAGNOSIS.md)、[コーディングの決まり](docs/CODING.md)、[手元で動かす](docs/development.md)。
+
+関連する記事：[E46 クラスター修理祭り](https://m3.tsunagi.app/memory/e46-cluster-repiar)
 
 ## 開発
 
