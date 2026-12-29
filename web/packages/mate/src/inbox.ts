@@ -1,4 +1,4 @@
-import { CableError, type CableObserver } from './port';
+import { CableError, type CableObserver } from './port.ts';
 
 /**
  * The bytes that have arrived, and the one caller who may be waiting for them.
@@ -90,7 +90,9 @@ export class Inbox {
                 this.waiting = null;
                 resolve();
             };
-            const timer = setTimeout(done, timeoutMs);
+            // Rounded up: a timer takes whole milliseconds, and one that fires before the deadline
+            // would only be set again.
+            const timer = setTimeout(done, Math.ceil(timeoutMs));
             this.waiting = { count, wake: done };
         });
     }

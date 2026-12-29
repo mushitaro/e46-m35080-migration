@@ -1,4 +1,4 @@
-import { browserUsb, type UsbDeviceLike, type UsbLike } from './browserUsb';
+import { browserUsb, type UsbDeviceLike, type UsbLike } from './browserUsb.ts';
 import {
     baudDivisor,
     dataFormat,
@@ -9,9 +9,9 @@ import {
     lineFault,
     modemControl,
     usesThreeMegahertzClock,
-} from './ftdiChip';
-import { asError, Inbox, quiet } from './inbox';
-import { CableError, type CableObserver, type CablePort, type LineSettings } from './port';
+} from './ftdiChip.ts';
+import { asError, Inbox, quiet } from './inbox.ts';
+import { CableError, type CableObserver, type CablePort, type LineSettings } from './port.ts';
 
 export interface WebUsbFtdiCableOptions {
     /** Defaults to `navigator.usb`. A simulator passes its own. */
@@ -19,7 +19,7 @@ export interface WebUsbFtdiCableOptions {
     /**
      * How long the chip holds a short answer before it sends it, in milliseconds. It also sends an
      * empty packet each time this passes, and the page wakes up for every one of them. 16 is the
-     * chip's own default.
+     * chip's own default. Every `connect` sets it again; `setLatency` changes it in between.
      */
     readonly latencyMs?: number;
 }
@@ -32,14 +32,18 @@ export class WebUsbFtdiCable implements CablePort {
     readonly keepsLineOnBaudChange = true;
 
     private readonly inbox = new Inbox();
+    private readonly options: WebUsbFtdiCableOptions;
     private line: LineSettings;
     private device: UsbDeviceLike | null = null;
     private route = { interfaceNumber: 0, input: 0, output: 0, packetSize: 64 };
+    /** The chip being emptied by `discard`, which does not wait for it. */
+    private emptying: Promise<void> = Promise.resolve();
     /** The running receive loop. A new object means a new loop; an old one stops when it notices. */
     private loop: { finished: Promise<void> } | null = null;
 
-    constructor(line: LineSettings, private readonly options: WebUsbFtdiCableOptions = {}) {
+    constructor(line: LineSettings, options: WebUsbFtdiCableOptions = {}) {
         this.line = line;
+        this.options = options;
     }
 
     async connect(): Promise<void> {
@@ -57,6 +61,30 @@ export class WebUsbFtdiCable implements CablePort {
         // Closing the chooser rejects with NotFoundError. It passes through: the app says "cancelled".
         const device = known ?? (await usb.requestDevice({ filters: [{ vendorId: FTDI_VENDOR_ID }] }));
 
+        await this.openDevice(device);
+    }
+
+    async reopen(): Promise<void> {
+        const usb = this.options.usb ?? browserUsb();
+        if (!this.device || !usb) throw new CableError('not-connected', 'The cable is not connected.');
+        const old = this.device;
+        await this.stopReceiving();
+        await old.releaseInterface(this.route.interfaceNumber).catch(() => {});
+        await old.close().catch(() => {});
+        // A cable that was plugged in again is a new device to the browser. It lists only those the
+        // person allowed before.
+        const device = (await usb.getDevices()).find((d) => d.vendorId === FTDI_VENDOR_ID);
+        if (!device) throw new CableError('not-connected', 'The browser does not offer the cable.');
+        try {
+            await this.openDevice(device);
+        } catch (e) {
+            // Still "connected" in the sense that `reopen` may be tried again.
+            this.device = old;
+            throw e;
+        }
+    }
+
+    private async openDevice(device: UsbDeviceLike): Promise<void> {
         if (!usesThreeMegahertzClock(device.deviceVersionMajor)) {
             throw new CableError(
                 'unsupported-cable',
@@ -94,6 +122,8 @@ export class WebUsbFtdiCable implements CablePort {
         this.inbox.observer?.sendStarted?.(performance.now());
         let status;
         try {
+            // The answer to these bytes must not be in the chip while an earlier `discard` empties it.
+            await this.emptying;
             ({ status } = await device.transferOut(this.route.output, bytes));
         } catch (e) {
             throw new CableError('send-failed', `Sending failed: ${asError(e).message}`, e);
@@ -110,10 +140,10 @@ export class WebUsbFtdiCable implements CablePort {
         return this.inbox.queued;
     }
 
-    /** Also empties the chip. That part finishes later, so call this between questions, not during one. */
+    /** Also empties the chip. That part finishes later; `send` waits for it. */
     discard(): void {
         this.inbox.discard();
-        if (this.device) void this.emptyChip().catch(() => {});
+        if (this.device) this.emptying = this.emptyChip().catch(() => {});
     }
 
     get fault(): Error | null {
@@ -124,18 +154,29 @@ export class WebUsbFtdiCable implements CablePort {
         this.connected();
         await this.stopReceiving();
         await quiet(quietMs);
-        await this.emptyChip();
-        this.startReceiving();
+        try {
+            await this.emptyChip();
+        } finally {
+            this.startReceiving();
+        }
     }
 
     async changeBaudRate(baudRate: number): Promise<void> {
         this.connected();
         const divisor = requireDivisor(baudRate);
         await this.stopReceiving();
-        await this.control(FtdiRequest.BAUD_RATE, divisor.value, divisor.index);
-        await this.emptyChip();
-        this.line = { ...this.line, baudRate };
-        this.startReceiving();
+        try {
+            await this.control(FtdiRequest.BAUD_RATE, divisor.value, divisor.index);
+            this.line = { ...this.line, baudRate };
+            await this.emptyChip();
+        } finally {
+            // Also when the chip refused: the app still has the old rate to talk at.
+            this.startReceiving();
+        }
+    }
+
+    async setLatency(ms: number): Promise<void> {
+        await this.control(FtdiRequest.LATENCY_TIMER, ms);
     }
 
     observe(observer: CableObserver | null): void {
@@ -177,8 +218,10 @@ export class WebUsbFtdiCable implements CablePort {
     }
 
     private startReceiving(): void {
+        const device = this.device;
+        // Disconnected while the caller waited for the chip.
+        if (!device) return;
         this.inbox.reset();
-        const device = this.connected();
         const loop = { finished: Promise.resolve() };
         this.loop = loop;
         loop.finished = this.receive(device, () => this.loop === loop).catch((e: unknown) => {

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import type { UsbDeviceLike, UsbLike, UsbStatus } from './browserUsb';
-import { baudDivisor } from './ftdiChip';
-import type { LineSettings } from './port';
-import { WebUsbFtdiCable } from './webUsbFtdiCable';
+import type { UsbDeviceLike, UsbLike, UsbStatus } from './browserUsb.ts';
+import { baudDivisor } from './ftdiChip.ts';
+import type { LineSettings } from './port.ts';
+import { WebUsbFtdiCable } from './webUsbFtdiCable.ts';
 
 const LINE: LineSettings = { baudRate: 9600, dataBits: 8, parity: 'even', stopBits: 1, dtr: false, rts: false };
 /** Far smaller than the real 64, so that a short answer already spans several packets. */
@@ -17,6 +17,11 @@ class FakeChip implements UsbDeviceLike {
     readonly sent: number[] = [];
     status = 0;
     unplugged = false;
+    emptyingMs = 0;
+    /** A request number the chip answers with a stall. */
+    refuses = -1;
+    /** Bytes the line returns for what was sent, as a K-line does. */
+    returnsSent = false;
     private waiting: number[] = [];
 
     async open() { this.opened = true; }
@@ -31,11 +36,16 @@ class FakeChip implements UsbDeviceLike {
     }
     async controlTransferOut(s: { request: number; value: number; index: number }) {
         this.requests.push([s.request, s.value, s.index]);
-        if (s.request === 0 && s.value === 2) this.waiting = [];
+        if (s.request === this.refuses) return { status: 'stall' as UsbStatus };
+        if (s.request === 0 && s.value === 2) {
+            await new Promise((r) => setTimeout(r, this.emptyingMs));
+            this.waiting = [];
+        }
         return { status: 'ok' as UsbStatus };
     }
     async transferOut(_: number, data: ArrayBufferView | ArrayBufferLike) {
         this.sent.push(...(data as Uint8Array));
+        if (this.returnsSent) this.waiting.push(...(data as Uint8Array));
         return { status: 'ok' as UsbStatus };
     }
     async transferIn(_: number, length: number) {
@@ -127,4 +137,36 @@ it('refuses a chip that counts from another clock, and closes nothing it did not
     chip.deviceVersionMajor = 7;
     await expect(cable.connect()).rejects.toMatchObject({ code: 'unsupported-cable' });
     expect(chip.opened).toBe(false);
+});
+
+it('does not empty the chip over the answer to the next question', async () => {
+    const { chip, cable } = setup();
+    await cable.connect();
+    chip.returnsSent = true;
+    chip.emptyingMs = 20;
+    cable.discard();
+    await cable.send(Uint8Array.of(1, 2, 3));
+    expect([...(await cable.take(3, 200))]).toEqual([1, 2, 3]);
+    await cable.disconnect();
+});
+
+it('changes the latency while it is connected, and sets its own again on the next connect', async () => {
+    const { chip, cable } = setup();
+    await cable.connect();
+    await cable.setLatency(4);
+    await cable.disconnect();
+    await cable.connect();
+    expect(chip.requests.filter(([r]) => r === 9).map(([, v]) => v)).toEqual([16, 4, 16]);
+    await cable.disconnect();
+});
+
+it('still receives at the old baud rate when the chip refuses the new one', async () => {
+    const { chip, cable } = setup();
+    await cable.connect();
+    chip.refuses = 3;
+    await expect(cable.changeBaudRate(125000)).rejects.toThrow(/refused/);
+    expect(cable.fault).toBeNull();
+    chip.deliver([6]);
+    expect([...(await cable.take(1, 500))]).toEqual([6]);
+    await cable.disconnect();
 });

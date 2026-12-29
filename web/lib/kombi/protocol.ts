@@ -21,9 +21,7 @@
  * else not on its list - even when handed the bytes.
  */
 
-import { Ds2Control } from '@tsunagi/ds2-core';
-
-/** The cluster's DS2 address. ds2-core names the modules it was written for; this is not one. */
+/** The cluster's DS2 address. */
 export const KOMBI_ADDRESS = 0x80;
 
 /**
@@ -43,6 +41,11 @@ export type KombiRequest = {
   readonly payload: Uint8Array;
 };
 
+/** The same content as the telegram parts take it: control byte first. */
+export function bodyOf(req: KombiRequest): Uint8Array {
+  return Uint8Array.of(req.control, ...req.payload);
+}
+
 export function request(control: number, payload: readonly number[] = []): KombiRequest {
   return { control, payload: Uint8Array.from(payload) };
 }
@@ -53,13 +56,13 @@ export const KombiControl = {
   IDENT: 0x00,
   /** The user-information field: 01 odometer, 02 VIN. */
   READ_AIF: 0x02,
-  READ_FAULTS: Ds2Control.READ_ERROR_MEMORY,
-  READ_MEMORY: Ds2Control.READ_MEMORY,
-  READ_INPUTS: Ds2Control.READ_IO_STATUS,
+  READ_FAULTS: 0x04,
+  READ_MEMORY: 0x06,
+  READ_INPUTS: 0x0b,
   /** Every actuation: lamps, needles, gong, piezo, port outputs - told apart by the next byte. */
-  DRIVE: Ds2Control.SET_IO_STATUS,
-  KEEP_ALIVE: Ds2Control.KEEP_ALIVE,
-  END_SESSION: Ds2Control.END_DIAGNOSTIC_MODE,
+  DRIVE: 0x0c,
+  KEEP_ALIVE: 0x9e,
+  END_SESSION: 0x9f,
 } as const;
 
 export const AIF_ODOMETER = 0x01;

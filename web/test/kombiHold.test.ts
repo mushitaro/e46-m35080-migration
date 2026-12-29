@@ -8,7 +8,7 @@ import { lateImage } from './support/lateImage';
 
 /** HOLD and CYCLE against a simulated cluster: what reached it, and how each one ends. */
 
-const FAST = { responseTimeoutMs: 60, retryDelayMs: 1, resyncSettleMs: 0, breakSettleMs: 1 };
+const FAST = { timing: { answerMs: 60, lateMs: 60, betweenBytesMs: 5, restMs: 0 }, deliveryMs: 5 };
 
 const opened: KombiLink[] = [];
 afterEach(async () => {
@@ -18,7 +18,7 @@ afterEach(async () => {
 
 async function bench(options: Partial<SimulatedKombiOptions> & { variant: KombiVariant }, confirmed = true) {
   const sim = simulatedKombiPort({ chip: lateImage({ codedVin: 'CD67890', km: 123_456 }), ...options });
-  const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
+  const link = new KombiLink(kombiCable(sim.requestPort), FAST);
   opened.push(link);
   await link.connect();
   link.setBenchConfirmed(confirmed);

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cableSupport, chooseCable, createCable } from './chooseCable';
+import { cableSupport, chooseCable, createCable } from './chooseCable.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 

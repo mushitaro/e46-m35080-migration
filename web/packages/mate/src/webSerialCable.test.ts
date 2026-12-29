@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import type { SerialPortLike } from './browserSerial';
-import type { LineSettings } from './port';
-import { WebSerialCable } from './webSerialCable';
+import type { SerialPortLike } from './browserSerial.ts';
+import type { LineSettings } from './port.ts';
+import { WebSerialCable } from './webSerialCable.ts';
 
 const LINE: LineSettings = { baudRate: 9600, dataBits: 8, parity: 'even', stopBits: 1, dtr: false, rts: true };
 

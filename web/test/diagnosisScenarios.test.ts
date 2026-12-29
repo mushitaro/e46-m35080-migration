@@ -11,7 +11,7 @@ import { probeId, type ProbeRecord } from '@/lib/kombi/probe';
 import { gaugesFor, lampBits, type GaugeId, type KombiVariant } from '@/lib/kombi/protocol';
 import { simulatedKombiPort, type SimulatedFault, type SimulatedKombi } from '@/lib/kombi/simulatedKombi';
 import { runWatch, watchPlan, watchSources } from '@/lib/kombi/watch';
-import { toHex } from '@tsunagi/ds2-core';
+import { toHex } from '@/lib/kombi/lineError';
 import { lateImage } from './support/lateImage';
 
 /**
@@ -24,7 +24,7 @@ import { lateImage } from './support/lateImage';
  * block the fault was put in - and at no other block with more confidence.
  */
 
-const FAST = { responseTimeoutMs: 60, retryDelayMs: 1, resyncSettleMs: 0, breakSettleMs: 1 };
+const FAST = { timing: { answerMs: 60, lateMs: 60, betweenBytesMs: 5, restMs: 0 }, deliveryMs: 5 };
 
 const opened: KombiLink[] = [];
 afterEach(async () => {
@@ -51,7 +51,7 @@ class Bench {
 
   static async open(variant: KombiVariant, fault: SimulatedFault | null, symptom: Symptom, where: Where, subject: string | null) {
     const sim = simulatedKombiPort({ variant, chip: lateImage({ codedVin: 'CD67890', km: 123_456 }), ...(fault ? { fault } : {}) });
-    const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
+    const link = new KombiLink(kombiCable(sim.requestPort), FAST);
     opened.push(link);
     await link.connect();
     link.setBenchConfirmed(true);

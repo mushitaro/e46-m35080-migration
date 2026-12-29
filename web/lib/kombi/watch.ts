@@ -15,9 +15,9 @@
  * (`A0`, `P3.b2`), and the reader or the playbook draws the conclusion.
  */
 
-import { isDs2Error, toHex } from '@tsunagi/ds2-core';
 import { analogKey, inputKey, type PortValue } from './decode';
 import { KombiGateError, type KombiLink, type LineSilence } from './kombiLink';
+import { CABLE_GONE, isLineError, toHex } from './lineError';
 import * as reads from './reads';
 import { mayRun, type GateContext } from './runGate';
 
@@ -208,7 +208,7 @@ export async function runWatch(link: KombiLink, plan: WatchPlan, opts: WatchOpti
       }
       return true;
     } catch (e) {
-      if (e instanceof KombiGateError || !isDs2Error(e) || CABLE_GONE.has(e.code)) throw e;
+      if (e instanceof KombiGateError || !isLineError(e) || CABLE_GONE.has(e.code)) throw e;
       tally.addQuiet({ atMs: now() - startedAt, source, code: e.code, silence: link.lastSilence });
       // A negative status is an answer: the cluster is there. Only a timeout counts toward giving up.
       return e.code !== 'READ_TIMEOUT';
@@ -240,13 +240,10 @@ export async function runWatch(link: KombiLink, plan: WatchPlan, opts: WatchOpti
     try {
       identChanged = toHex((await link.identify()).reply) !== identBefore;
     } catch (e) {
-      if (e instanceof KombiGateError || !isDs2Error(e) || CABLE_GONE.has(e.code)) throw e;
+      if (e instanceof KombiGateError || !isLineError(e) || CABLE_GONE.has(e.code)) throw e;
       tally.addQuiet({ atMs: now() - startedAt, source: 'inputs', code: `ident:${e.code}`, silence: link.lastSilence });
     }
   }
 
   return tally.summary({ startedAt, durationMs: now() - startedAt, rounds, ended, identChanged });
 }
-
-/** Codes after which the cable is gone, not the cluster quiet (the hook ends the session on these). */
-const CABLE_GONE = new Set(['READ_FAILED', 'WRITE_FAILED', 'PORT_NOT_OPEN', 'NOT_CONNECTED']);

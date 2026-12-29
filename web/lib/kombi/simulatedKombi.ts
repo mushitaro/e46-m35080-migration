@@ -2,7 +2,7 @@
  * A cluster that answers DS2, for PRACTICE and for the tests.
  *
  * It is the DEVICE that is simulated, not the link (tsunagi-m-link section 24): the real
- * cable code and Ds2Link run against it through ds2-core's simulated port, so the echo,
+ * cable and link code run against it through ds2-core's simulated port, so the echo,
  * the framing and the retries are the ones a real cable gets. And it keeps STATE rather than a
  * script - a needle it was told to hold stays there until the session ends, a lamp stays lit until
  * the next lamp telegram - so what the reader sees in PRACTICE is what the tool did.

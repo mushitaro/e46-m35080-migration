@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { Ds2Error, Ds2Status, isDs2Error, type ExchangeBehavior, type TraceEntry } from '@tsunagi/ds2-core';
+import { Ds2Status, type ExchangeBehavior, type TraceEntry } from '@tsunagi/ds2-core';
 import { kombiCable } from '@/lib/kombi/cable';
-import { KombiGateError, KombiLink, silenceOf } from '@/lib/kombi/kombiLink';
+import { KombiGateError, KombiLink } from '@/lib/kombi/kombiLink';
+import { isLineError } from '@/lib/kombi/lineError';
 import { GAUGE_IDS, KOMBI_VARIANTS, lampBits, wordToByteAddress, type KombiVariant } from '@/lib/kombi/protocol';
 import {
   PRACTICE_DIFFERING_WORD,
@@ -12,12 +13,12 @@ import {
 import { lateImage } from './support/lateImage';
 
 /**
- * The REAL cable code and Ds2Link, driven through KombiLink, against a simulated cluster
+ * The REAL cable, link and telegram code (packages/mate, packages/ds2-next), driven through KombiLink, against a simulated cluster
  * (tsunagi-m-link section 24). Assertions are on what reached the device - its own trace - as
  * well as on what the link reports.
  */
 
-const FAST = { responseTimeoutMs: 120, retryDelayMs: 1, resyncSettleMs: 0, breakSettleMs: 1 };
+const FAST = { timing: { answerMs: 60, lateMs: 60, betweenBytesMs: 5, restMs: 0 }, deliveryMs: 5 };
 
 const opened: KombiLink[] = [];
 afterEach(async () => {
@@ -31,7 +32,7 @@ function chip(): Uint8Array {
 
 async function bench(options: Partial<SimulatedKombiOptions> & { variant: KombiVariant }, script: ExchangeBehavior[] = []) {
   const sim = simulatedKombiPort({ chip: chip(), ...options }, script);
-  const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
+  const link = new KombiLink(kombiCable(sim.requestPort), FAST);
   opened.push(link);
   const identity = await link.connect();
   return { ...sim, link, identity };
@@ -151,7 +152,7 @@ describe('failures', () => {
     // IDENT answers; the gong's reply never comes (the echo does).
     const { link, port, kombi } = await bench({ variant: 'KOMBI46' }, [{ kind: 'respond' }, { kind: 'silent' }]);
     link.setBenchConfirmed(true);
-    await expect(link.soundGong()).rejects.toSatisfy((e: unknown) => isDs2Error(e) && e.code === 'READ_TIMEOUT');
+    await expect(link.soundGong()).rejects.toSatisfy((e: unknown) => isLineError(e) && e.code === 'READ_TIMEOUT');
     expect(controlsOf(port.trace).filter((c) => c === 0x0c)).toHaveLength(1);
     expect(link.sent.at(-1)?.outcome).toMatchObject({ kind: 'failed', code: 'READ_TIMEOUT' });
     // 'silent' means the device did not act on it either, so no chime in its log.
@@ -184,7 +185,7 @@ describe('failures', () => {
     ]);
     link.setBenchConfirmed(true);
     await expect(link.setNeedle('speed', 10)).rejects.toSatisfy(
-      (e: unknown) => isDs2Error(e) && e.code === 'NEGATIVE_RESPONSE' && e.detail.status === 0xb0,
+      (e: unknown) => isLineError(e) && e.code === 'NEGATIVE_RESPONSE' && e.status === 0xb0,
     );
     expect(controlsOf(port.trace).filter((c) => c === 0x0c)).toHaveLength(1);
     expect(link.needleSpan('speed')).toBeNull();
@@ -224,7 +225,7 @@ describe('failures', () => {
 
   it('a cluster that never answers IDENT is not connected', async () => {
     const sim = simulatedKombiPort({ variant: 'KOMBI46', chip: chip() }, [{ kind: 'dead' }, { kind: 'dead' }, { kind: 'dead' }]);
-    const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
+    const link = new KombiLink(kombiCable(sim.requestPort), FAST);
     await expect(link.connect()).rejects.toBeDefined();
     expect(link.isConnected).toBe(false);
     await expect(link.readVin()).rejects.toMatchObject({ code: 'NOT_CONNECTED' });
@@ -233,7 +234,7 @@ describe('failures', () => {
   it('says where IDENT went quiet: no echo at all is the cable, an echo and then nothing is the cluster', async () => {
     const quiet = async (kind: 'dead' | 'silent') => {
       const sim = simulatedKombiPort({ variant: 'KOMBI46', chip: chip() }, [{ kind }, { kind }, { kind }]);
-      const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
+      const link = new KombiLink(kombiCable(sim.requestPort), FAST);
       await expect(link.connect()).rejects.toMatchObject({ code: 'READ_TIMEOUT' });
       return { silence: link.lastSilence, outcome: link.sent.at(-1)?.outcome };
     };
@@ -243,22 +244,31 @@ describe('failures', () => {
     expect(await quiet('silent')).toMatchObject({ silence: 'no-answer', outcome: { kind: 'failed', silence: 'no-answer' } });
   });
 
-  it('classifies a timeout by what the exchange had seen, and nothing else', () => {
-    const timeout = (received: number) =>
-      new Ds2Error('READ_TIMEOUT', `Timed out waiting for 4 byte(s) (received ${received})`, {
-        kind: 'timeout',
-        detail: { expected: 4, received, timeoutMs: 120 },
-      });
-    const before = { echoed: false, heardAfterEcho: false };
-    const after = { echoed: true, heardAfterEcho: false };
-    expect(silenceOf(timeout(0), before)).toBe('no-echo');
-    expect(silenceOf(timeout(2), before)).toBe('partial-echo');
-    expect(silenceOf(timeout(0), after)).toBe('no-answer');
-    expect(silenceOf(timeout(1), after)).toBe('cut-short');
-    expect(silenceOf(timeout(0), { echoed: true, heardAfterEcho: true })).toBe('cut-short');
-    // Not a timeout: an echo that came back wrong classifies itself in ds2-core.
-    expect(silenceOf(new Ds2Error('ECHO_MISMATCH', 'x', { kind: 'electrical' }), before)).toBeNull();
-    expect(silenceOf(new Error('x'), after)).toBeNull();
+  it('asks the gate again when a queued drive gets its turn, and nothing goes out if it now says no', async () => {
+    const { link, port } = await bench({ variant: 'KOMBI46' });
+    link.setBenchConfirmed(true);
+    const read = link.readVin();
+    const lamp = link.showLamp(1, 0);
+    link.setBenchConfirmed(false);
+    await expect(lamp).rejects.toMatchObject({ name: 'KombiGateError', reason: 'bench-unconfirmed', kind: 'lamps' });
+    await read;
+    expect(controlsOf(port.trace)).toEqual([0x00, 0x02]);
+    expect(link.sent.at(-1)?.outcome).toEqual({ kind: 'not-sent' });
+  });
+
+  it('calls an echo that came back whole but wrong ECHO_MISMATCH, with no silence', async () => {
+    const wrong: ExchangeBehavior = { kind: 'corruptEcho', mask: 0x7f };
+    const { link } = await bench({ variant: 'KOMBI46' }, [{ kind: 'respond' }, wrong, wrong, wrong]);
+    await expect(link.readVin()).rejects.toMatchObject({ code: 'ECHO_MISMATCH' });
+    expect(link.lastSilence).toBeNull();
+  });
+
+  it('asks again for an EEPROM answer that is not the size asked for, and never shows it as data', async () => {
+    const short: ExchangeBehavior = { kind: 'respond', payload: Uint8Array.of(1, 2, 3) };
+    const { link, port } = await bench({ variant: 'KOMBI46' }, [{ kind: 'respond' }, short, short, short]);
+    await expect(link.readEeprom(0, 2)).rejects.toMatchObject({ code: 'BROKEN_ANSWER' });
+    expect(controlsOf(port.trace).filter((c) => c === 0x06)).toHaveLength(3);
+    expect(await link.readEeprom(0, 2)).toMatchObject({ ok: true });
   });
 
   it('an index outside both ranges leaves the variant unknown: shared reads only', async () => {
@@ -278,7 +288,7 @@ describe('PRACTICE cluster', () => {
   it('is the practice chip with one word different, and reports the coded VIN', async () => {
     const image = chip();
     const sim = simulatedKombiPort(practiceKombiOptions('KOMBI46R', image));
-    const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
+    const link = new KombiLink(kombiCable(sim.requestPort), FAST);
     opened.push(link);
     await link.connect();
     const read = await link.readEepromWords(0, 0x40);

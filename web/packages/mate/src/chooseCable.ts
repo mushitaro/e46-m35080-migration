@@ -1,8 +1,8 @@
-import { browserSerial } from './browserSerial';
-import { browserUsb } from './browserUsb';
-import { CableError, type CableKind, type CablePort, type LineSettings } from './port';
-import { WebSerialCable } from './webSerialCable';
-import { WebUsbFtdiCable } from './webUsbFtdiCable';
+import { browserSerial } from './browserSerial.ts';
+import { browserUsb } from './browserUsb.ts';
+import { CableError, type CableKind, type CablePort, type LineSettings } from './port.ts';
+import { WebSerialCable } from './webSerialCable.ts';
+import { WebUsbFtdiCable } from './webUsbFtdiCable.ts';
 
 export interface CableSupport {
     readonly webSerial: boolean;
@@ -41,8 +41,8 @@ export function createCable(kind: CableKind | null, line: LineSettings): CablePo
 }
 
 function onAndroid(): boolean {
-    if (typeof navigator === 'undefined') return false;
-    const { userAgentData, userAgent } = navigator as Navigator & { userAgentData?: { platform?: string } };
+    const { navigator } = globalThis as { navigator?: { userAgent?: string; userAgentData?: { platform?: string } } };
     // The structured answer first; the user agent string can carry any word.
-    return userAgentData?.platform ? userAgentData.platform === 'Android' : /android/i.test(userAgent);
+    const platform = navigator?.userAgentData?.platform;
+    return platform ? platform === 'Android' : /android/i.test(navigator?.userAgent ?? '');
 }

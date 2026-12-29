@@ -10,7 +10,7 @@
  * records, and a report is not one.
  */
 
-import { toHex } from '@tsunagi/ds2-core';
+import { toHex } from './lineError';
 import { fileStamp } from '@/lib/domain/records';
 import { BENCH_PINOUT } from '@/lib/domain/clusterBench';
 import { compareReads, type EepromRead, type ItemResult, type Reference } from './checks';

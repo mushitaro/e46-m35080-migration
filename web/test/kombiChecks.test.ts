@@ -174,7 +174,8 @@ describe('the needle sweep', () => {
   async function benchLink() {
     const sim = simulatedKombiPort({ variant: 'KOMBI46R', chip: lateImage() });
     const link = new KombiLink(kombiCable(sim.requestPort), {
-      timings: { responseTimeoutMs: 120, retryDelayMs: 1, resyncSettleMs: 0, breakSettleMs: 1 },
+      timing: { answerMs: 60, lateMs: 60, betweenBytesMs: 5, restMs: 0 },
+      deliveryMs: 5,
     });
     opened.push(link);
     await link.connect();

@@ -45,6 +45,5 @@ export interface UsbLike {
 }
 
 export function browserUsb(): UsbLike | undefined {
-    if (typeof navigator === 'undefined') return undefined;
-    return (navigator as Navigator & { usb?: UsbLike }).usb;
+    return (globalThis as { navigator?: { usb?: UsbLike } }).navigator?.usb;
 }

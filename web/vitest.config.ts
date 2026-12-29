@@ -6,6 +6,7 @@ export default defineConfig({
     alias: {
       '@tsunagi/ds2-core': fileURLToPath(new URL('./packages/ds2-core/src/index.ts', import.meta.url)),
       '@tsunagi/mate': fileURLToPath(new URL('./packages/mate/src/index.ts', import.meta.url)),
+      '@tsunagi/ds2-next': fileURLToPath(new URL('./packages/ds2-next/src', import.meta.url)),
       '@': fileURLToPath(new URL('./', import.meta.url)),
     },
   },

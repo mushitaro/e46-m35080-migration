@@ -23,6 +23,5 @@ export interface SerialLike {
 }
 
 export function browserSerial(): SerialLike | undefined {
-    if (typeof navigator === 'undefined') return undefined;
-    return (navigator as Navigator & { serial?: SerialLike }).serial;
+    return (globalThis as { navigator?: { serial?: SerialLike } }).navigator?.serial;
 }

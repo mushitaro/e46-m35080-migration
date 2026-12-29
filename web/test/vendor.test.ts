@@ -48,3 +48,20 @@ describe('vendored @tsunagi/ds2-core', () => {
     }
   });
 });
+
+describe('what is left of ds2-core', () => {
+  it('is used by the simulated cluster and by nothing a real one is reached through', () => {
+    const users: string[] = [];
+    const walk = (d: string) => {
+      for (const name of readdirSync(d)) {
+        const p = join(d, name);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (/\.tsx?$/.test(name) && readFileSync(p, 'utf8').includes("from '@tsunagi/ds2-core'")) {
+          users.push(relative(WEB, p).split(sep).join('/'));
+        }
+      }
+    };
+    for (const d of ['app', 'components', 'lib', 'functions']) walk(join(WEB, d));
+    expect(users).toEqual(['lib/kombi/simulatedKombi.ts']);
+  });
+});

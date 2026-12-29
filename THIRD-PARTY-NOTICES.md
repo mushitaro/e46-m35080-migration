@@ -69,14 +69,20 @@ that repository's comments use, so the two can be compared side by side.
 
 `web/packages/ds2-core/` is a vendored copy of `packages/ds2-core` from
 [`mushitaro/E46M3-Monitoring`](https://github.com/mushitaro/E46M3-Monitoring) (MIT, the same
-author), the DS2 link that tool measured on a car. TEST uses it to talk to a cluster on the
-bench. It is copied, never edited: `web/packages/VENDOR.json` records the upstream commit and a
+author). Only the simulated cluster uses it, in PRACTICE and in the tests: its scripted serial port and
+frame. Nothing a real cluster is sent or answers passes through it. It is copied, never edited: `web/packages/VENDOR.json` records the upstream commit and a
 hash of every file, and `web/scripts/verify-ds2-core-sync.mjs` (run by `npm run test`) fails when
 the copy and the record disagree.
 
 `web/packages/mate/` is a copy of the `mate-tsunagi` repository (MIT, the same
-author): the USB cable, without any protocol. Its `PROVENANCE.md` says where each file and each
-number comes from.
+author): the USB cable and the link on it - one exchange at a time, waiting, repeats, recovery -
+without any protocol. Its `PROVENANCE.md` says where each file and each number comes from.
+
+`web/packages/ds2-next/` is a copy of seven files of `ds2-next/` in the `E46M3-Monitoring-data`
+repository (the same author): the DS2 frame, the read requests, and what an E46 cluster is like to
+talk to. It was written from descriptions of BMW's own diagnosis files, without the link code this
+project used before. `web/scripts/verify-line-sync.mjs` (run by `npm run test`) holds both copies to
+the commit and the hashes in `web/packages/VENDOR.json`.
 
 ---
 

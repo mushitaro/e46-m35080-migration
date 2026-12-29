@@ -30,6 +30,13 @@ export interface CablePort {
     /** Clears `fault` and starts receiving again, after leaving the line quiet for `quietMs`. */
     resume(quietMs?: number): Promise<void>;
 
+    /**
+     * Opens the cable the person chose before, after it went away. It never shows a chooser, so it
+     * needs no click; it rejects when the browser no longer offers that cable. Absent on a port that
+     * cannot do this.
+     */
+    reopen?(): Promise<void>;
+
     /** Changes the baud rate. See `keepsLineOnBaudChange` before doing this mid-conversation. */
     changeBaudRate(baudRate: number): Promise<void>;
     /**
@@ -37,6 +44,12 @@ export interface CablePort {
      * may move DTR and RTS; the FTDI chip takes a new divisor while it stays open.
      */
     readonly keepsLineOnBaudChange: boolean;
+
+    /**
+     * Changes how long the cable holds a short answer, until the next `connect`. Absent where the
+     * browser offers no such setting, which is every serial port.
+     */
+    setLatency?(ms: number): Promise<void>;
 
     /** Attaches something that wants to know when bytes moved. Null detaches it. */
     observe(observer: CableObserver | null): void;

@@ -25,7 +25,7 @@ import { lateImage } from './support/lateImage';
  * each round advances it, so a "20 second" watch is a fixed number of rounds and takes no time.
  */
 
-const FAST = { responseTimeoutMs: 60, retryDelayMs: 1, resyncSettleMs: 0, breakSettleMs: 1 };
+const FAST = { timing: { answerMs: 60, lateMs: 60, betweenBytesMs: 5, restMs: 0 }, deliveryMs: 5 };
 
 const opened: KombiLink[] = [];
 afterEach(async () => {
@@ -35,7 +35,7 @@ afterEach(async () => {
 
 async function bench(options: Partial<SimulatedKombiOptions> & { variant: KombiVariant }) {
   const sim = simulatedKombiPort({ chip: lateImage({ codedVin: 'CD67890', km: 123_456 }), ...options });
-  const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
+  const link = new KombiLink(kombiCable(sim.requestPort), FAST);
   opened.push(link);
   await link.connect();
   return { ...sim, link };

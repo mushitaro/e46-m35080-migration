@@ -4,7 +4,7 @@
  * Sources: FTDI application note AN232B-05 (baud rate divisors) and the public descriptions of the
  * protocol in the Linux `ftdi_sio` driver header and libftdi. Facts only; no code is taken from them.
  */
-import type { LineSettings } from './port';
+import type { LineSettings } from './port.ts';
 
 export const FTDI_VENDOR_ID = 0x0403;
 

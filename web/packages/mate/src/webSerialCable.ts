@@ -1,6 +1,6 @@
-import { browserSerial, type SerialPortLike } from './browserSerial';
-import { asError, Inbox, quiet } from './inbox';
-import { CableError, type CableObserver, type CablePort, type LineSettings } from './port';
+import { browserSerial, type SerialPortLike } from './browserSerial.ts';
+import { asError, Inbox, quiet } from './inbox.ts';
+import { CableError, type CableObserver, type CablePort, type LineSettings } from './port.ts';
 
 export interface WebSerialCableOptions {
     /** Where the port comes from. The default is the browser's chooser; a simulator passes its own. */
@@ -18,13 +18,15 @@ export class WebSerialCable implements CablePort {
     readonly keepsLineOnBaudChange = false;
 
     private readonly inbox = new Inbox();
+    private readonly options: WebSerialCableOptions;
     private line: LineSettings;
     private port: SerialPortLike | null = null;
     private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
     private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
 
-    constructor(line: LineSettings, private readonly options: WebSerialCableOptions = {}) {
+    constructor(line: LineSettings, options: WebSerialCableOptions = {}) {
         this.line = line;
+        this.options = options;
     }
 
     async connect(): Promise<void> {
@@ -89,6 +91,20 @@ export class WebSerialCable implements CablePort {
         }
         this.inbox.reset();
         this.startReading(port.readable);
+    }
+
+    async reopen(): Promise<void> {
+        const port = this.port;
+        if (!port) throw notConnected();
+        await this.releaseStreams();
+        // Whatever is left of the old connection has to go before the port opens again.
+        await port.close().catch(() => {});
+        try {
+            await this.openPort(port);
+        } catch (e) {
+            await port.close().catch(() => {});
+            throw new CableError('not-connected', `The cable did not open again: ${asError(e).message}`, e);
+        }
     }
 
     async changeBaudRate(baudRate: number): Promise<void> {
