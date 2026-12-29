@@ -47,7 +47,7 @@ import {
   type Ident,
   type PortValue,
 } from './decode';
-import { EEPROM_MAX_WORDS, KOMBI_ADDRESS, type GaugeId, type KombiRequest, type KombiVariant } from './protocol';
+import { EEPROM_MAX_WORDS, KOMBI_ADDRESS, KombiControl, type GaugeId, type KombiRequest, type KombiVariant } from './protocol';
 import * as reads from './reads';
 import {
   clusterHeldNeedles,
@@ -118,10 +118,13 @@ export function silenceOf(e: unknown, seen: LineSeen): LineSilence | null {
  */
 class LineProbe implements LinkTiming {
   private seen: LineSeen = { echoed: false, heardAfterEcho: false };
+  /** Exchanges begun since the link was made, repeats included. */
+  started = 0;
 
   constructor(private readonly transport: Ds2ByteTransport) {}
 
   exchangeStart(): void {
+    this.started += 1;
     this.seen = { echoed: false, heardAfterEcho: false };
   }
   echoComplete(): void {
@@ -166,17 +169,45 @@ export type KombiLinkOptions = {
 /** How often a click that met a held gate looks again. */
 const GATE_POLL_MS = 20;
 
+/**
+ * `settle`: how many short reads it tries, how many of them may get nothing back, how long it goes on
+ * starting them, and the pause between two. Past any limit the click fails with no value. The time is
+ * what keeps a cluster that is late every time from taking longer to fail than a silent one does.
+ */
+const SETTLE_ROUNDS = 8;
+const SETTLE_FAILURES = 3;
+const SETTLE_MS = 4_000;
+const SETTLE_PAUSE_MS = 300;
+/** What a late answer looks like when it lands where an echo or another answer belongs. */
+const LATE_ANSWER_CODES: ReadonlySet<string> = new Set(['ECHO_MISMATCH', 'ADDRESS_MISMATCH', 'FRAME_LENGTH_INVALID', 'CHECKSUM_MISMATCH']);
+
+/**
+ * STOP waits for the exchange in front of it, however that ends. The time every other click gets
+ * (three timeouts) is over before a silent cluster's three tries are, and then no 9F went out at all.
+ */
+const STOP_WAIT_MS = 30_000;
+
 export class KombiLink {
   private readonly ds2: Ds2Link;
   private readonly probe: LineProbe;
   private connected = false;
+  /** STOPs on their way. While there is one, nothing but 9F leaves: no repeat, and no click that was waiting. */
+  private stopping = 0;
   private ctx: GateContext = { variant: null, benchConfirmed: false, needles: clusterHeldNeedles() };
   private identity: Identity | null = null;
   private readonly log: SentRecord[] = [];
+  /** A telegram was repeated or given up on, so its answer may still be on its way. */
+  private answerOwed = false;
+  /** The word count of `settle`'s last short read: the next one asks for another. */
+  private settleWords = 0;
+  /** How many times the session was ended: a `settle` that spans a STOP sends nothing more. */
+  private stops = 0;
 
   constructor(transport: Ds2ByteTransport, options: KombiLinkOptions = {}) {
     this.probe = new LineProbe(transport);
     this.ds2 = new Ds2Link(transport, { address: KOMBI_ADDRESS, timings: options.timings, timing: this.probe });
+    // Asked before every single send, repeats included, so a STOP cuts the repeats in front of it short.
+    this.ds2.setSendGuard((frame) => (this.stopping > 0 && frame[2] !== KombiControl.END_SESSION ? 'the session is being ended' : null));
   }
 
   /** Where the last telegram went quiet, when it timed out: what a failed CONNECT tells the reader to check. */
@@ -263,11 +294,15 @@ export class KombiLink {
    */
   async stop(): Promise<boolean> {
     let ended = false;
+    this.stops += 1;
     if (this.connected) {
+      this.stopping += 1;
       try {
-        ended = (await this.send(reads.endSession(), 2)).controlOrStatus === Ds2Status.ACKNOWLEDGE;
+        ended = (await this.send(reads.endSession(), 2, true)).controlOrStatus === Ds2Status.ACKNOWLEDGE;
       } catch {
         ended = false;
+      } finally {
+        this.stopping -= 1;
       }
     }
     this.ctx = { ...this.ctx, needles: clusterHeldNeedles() };
@@ -300,6 +335,7 @@ export class KombiLink {
       record.outcome = outcomeOf(frame);
       return frame.controlOrStatus === Ds2Status.ACKNOWLEDGE;
     } catch (e) {
+      if (mayHaveLanded(e)) this.answerOwed = true;
       record.outcome = failureOf(e, this.probe.silence(e));
       return false;
     }
@@ -437,32 +473,87 @@ export class KombiLink {
    * The one way a telegram leaves: the gate, the log, then the wire. `attempts` is 1 for anything
    * that must not be sent twice.
    */
-  private async send(req: KombiRequest, attempts: number): Promise<Ds2Frame> {
+  private async send(req: KombiRequest, attempts: number, ending = false): Promise<Ds2Frame> {
     if (!this.connected) {
       throw new Ds2Error('NOT_CONNECTED', 'The cluster link is not connected.', { kind: 'protocol' });
     }
     const verdict = mayRun(req, this.ctx);
     if (!verdict.ok) throw new KombiGateError(verdict.reason, verdict.kind, req);
-    const record = this.record(req, verdict.kind, verdict.cls);
+    // STOP never waits for this, and before IDENT has named a variant there is no EEPROM read to do it with.
+    if (this.answerOwed && this.ctx.variant && req.control !== KombiControl.END_SESSION) await this.settle();
+    return this.onWire(req, verdict.kind, verdict.cls, attempts, ending);
+  }
+
+  private async onWire(req: KombiRequest, kind: RequestKind, cls: RequestClass, attempts: number, ending = false): Promise<Ds2Frame> {
+    const record = this.record(req, kind, cls);
+    let before = this.probe.started;
     try {
-      const frame = await this.whenGateFree(() => this.ds2.exchangeWithRetry(req.control, req.payload, { attempts }));
+      const frame = await this.whenGateFree(() => {
+        before = this.probe.started;
+        return this.ds2.exchangeWithRetry(req.control, req.payload, { attempts });
+      }, ending);
+      if (this.probe.started - before > 1) this.answerOwed = true;
       record.outcome = outcomeOf(frame);
       return frame;
     } catch (e) {
+      if (mayHaveLanded(e)) this.answerOwed = true;
       // The retry throws its LAST attempt's error, and the probe has just watched that attempt.
       record.outcome = failureOf(e, this.probe.silence(e));
       throw e;
     }
   }
 
-  /** Waits out a heartbeat. GATE_HELD is thrown before anything is sent, so trying again is safe. */
-  private async whenGateFree<T>(fn: () => Promise<T>): Promise<T> {
-    const deadline = Date.now() + this.ds2.timings.responseTimeoutMs * 3;
+  /**
+   * Makes sure no answer to an earlier telegram is still coming.
+   *
+   * An answer does not say what it answers: an EEPROM reply carries no address. One that came after
+   * the link had given up on it was taken for the reply to the next telegram, and every reply after
+   * that was one behind, with nothing to show it. A few words are read, another number of them each
+   * time, until TWO in a row come back in the length asked for: a late answer can have the first
+   * one's length by chance, but then the second gets the first one's. The cluster answers in order,
+   * so everything asked before has been answered by then. Nothing is sent unless a telegram failed.
+   */
+  private async settle(): Promise<void> {
+    const stops = this.stops;
+    let right = 0;
+    let failures = 0;
+    let last: unknown = new Ds2Error('ADDRESS_MISMATCH', 'The cluster kept answering earlier telegrams.', { kind: 'desync' });
+    const until = Date.now() + SETTLE_MS;
+    for (let round = 0; round < SETTLE_ROUNDS && Date.now() < until; round++) {
+      this.settleWords = (this.settleWords % (EEPROM_MAX_WORDS - 1)) + 1;
+      const req = reads.readEeprom(this.buildVariant(), 0, this.settleWords);
+      const verdict = mayRun(req, this.ctx);
+      if (!verdict.ok) throw new KombiGateError(verdict.reason, verdict.kind, req);
+      try {
+        const frame = await this.onWire(req, verdict.kind, verdict.cls, 1);
+        right = decodeEeprom(frame.payload, this.settleWords).ok ? right + 1 : 0;
+      } catch (e) {
+        right = 0;
+        last = e;
+        const late = isDs2Error(e) && LATE_ANSWER_CODES.has(e.code);
+        if (!mayHaveLanded(e) || (!late && ++failures === SETTLE_FAILURES)) throw e;
+      }
+      if (right === 0) await new Promise((r) => setTimeout(r, SETTLE_PAUSE_MS));
+      if (this.stops !== stops) throw new Ds2Error('NOT_SENT', 'Not sent: the session was ended.', { kind: 'refused' });
+      if (right === 2) {
+        this.answerOwed = false;
+        return;
+      }
+    }
+    throw last;
+  }
+
+  /**
+   * Waits out a heartbeat. GATE_HELD is thrown before anything is sent, so trying again is safe. A
+   * click that is still waiting when STOP is pressed gives up, or it would go out behind the 9F.
+   */
+  private async whenGateFree<T>(fn: () => Promise<T>, ending: boolean): Promise<T> {
+    const deadline = Date.now() + (ending ? STOP_WAIT_MS : this.ds2.timings.responseTimeoutMs * 3);
     for (;;) {
       try {
         return await fn();
       } catch (e) {
-        if (!(isDs2Error(e) && e.code === 'GATE_HELD') || Date.now() >= deadline) throw e;
+        if (!(isDs2Error(e) && e.code === 'GATE_HELD') || Date.now() >= deadline || (this.stopping > 0 && !ending)) throw e;
         await new Promise((r) => setTimeout(r, GATE_POLL_MS));
       }
     }

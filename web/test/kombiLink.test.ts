@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { Ds2Error, Ds2Status, WebSerialTransport, isDs2Error, type ExchangeBehavior, type TraceEntry } from '@tsunagi/ds2-core';
+import { Ds2Error, Ds2Status, WebSerialTransport, buildDs2Frame, isDs2Error, parseDs2Frame, type ExchangeBehavior, type TraceEntry } from '@tsunagi/ds2-core';
 import { KombiGateError, KombiLink, silenceOf } from '@/lib/kombi/kombiLink';
 import { GAUGE_IDS, KOMBI_VARIANTS, lampBits, wordToByteAddress, type KombiVariant } from '@/lib/kombi/protocol';
 import {
   PRACTICE_DIFFERING_WORD,
+  SimulatedKombi,
   practiceKombiOptions,
   simulatedKombiPort,
   type SimulatedKombiOptions,
@@ -203,6 +204,24 @@ describe('failures', () => {
     ]);
   });
 
+  it('STOP pressed while a read hangs still sends 9F, and nothing else after it was pressed', async () => {
+    // Everything but 9F is lost from here on: the read in front of STOP would be sent three times.
+    const { link, port, kombi } = await bench({ variant: 'KOMBI46' }, [{ kind: 'respond' }, { kind: 'respond' }, { kind: 'silent' }]);
+    link.setBenchConfirmed(true);
+    await link.showLamp(1, 0);
+    const read = link.readVin();
+    const refused = expect(read).rejects.toMatchObject({ code: 'NOT_SENT' });
+    await new Promise((r) => setTimeout(r, 5));
+    const click = expect(link.showLamp(1, 1)).rejects.toMatchObject({ code: 'GATE_HELD' });
+    expect(await link.stop()).toBe(true);
+    await Promise.all([refused, click]);
+    expect(controlsOf(port.trace)).toEqual([0x00, 0x0c, 0x02, 0x9f]);
+    expect(link.sent.filter((s) => s.outcome.kind === 'not-sent')).toHaveLength(1);
+    expect(kombi.lamps).toBeNull();
+    // The next session sends again.
+    expect(await link.readVin()).toMatchObject({ ok: true });
+  });
+
   it('a click that meets the heartbeat waits for the gate instead of failing', async () => {
     const { link, port } = await bench({ variant: 'KOMBI46' });
     const beat = link.keepAlive();
@@ -270,6 +289,97 @@ describe('failures', () => {
     link.setBenchConfirmed(true);
     await expect(link.soundGong()).rejects.toMatchObject({ reason: 'variant-unknown' });
     expect(port.trace.length).toBe(before);
+  });
+});
+
+/**
+ * A cluster that answers every telegram in the order it came, and is `lateMs` late once, at telegram
+ * `at` (0 is IDENT). What arrives meanwhile waits its turn, so those answers come late too. How a
+ * real cluster treats a telegram that comes while it is busy has not been measured.
+ */
+async function inOrder(at: number, lateMs: number) {
+  const kombi = new SimulatedKombi({ variant: 'KOMBI46', chip: chip() });
+  const controls: number[] = [];
+  let turn = Promise.resolve();
+  let out!: ReadableStreamDefaultController<Uint8Array>;
+  let closed = false;
+  const port = {
+    readable: new ReadableStream<Uint8Array>({ start: (c) => void (out = c), cancel: () => void (closed = true) }),
+    writable: new WritableStream<Uint8Array>({
+      write: (chunk) => {
+        const bytes = Uint8Array.from(chunk);
+        const late = controls.length === at ? lateMs : 0;
+        const request = parseDs2Frame(bytes);
+        controls.push(request.controlOrStatus);
+        out.enqueue(bytes);
+        turn = turn.then(async () => {
+          if (late) await new Promise((r) => setTimeout(r, late));
+          if (closed) return;
+          const reply = kombi.respond(request);
+          out.enqueue(buildDs2Frame(0x80, reply?.status ?? Ds2Status.ACKNOWLEDGE, reply?.payload ?? new Uint8Array(0)));
+        });
+      },
+    }),
+    open: async () => {},
+    close: async () => {},
+    setSignals: async () => {},
+  };
+  const link = new KombiLink(new WebSerialTransport({ requestPort: async () => port as never }), { timings: FAST });
+  opened.push(link);
+  await link.connect();
+  return { link, controls };
+}
+
+describe('an answer that comes after the link gave up on it', () => {
+  // The answer times out after 120 ms here: 180 meets the first repeat, 300 the second, 500 comes
+  // after the read has failed.
+  it.each([180, 300, 500])('%i ms late, it is not taken for the reply to the next telegram', async (lateMs) => {
+    const { link } = await inOrder(1, lateMs);
+    const image = chip();
+    const right = (word: number) => image.slice(wordToByteAddress(word), wordToByteAddress(word + 16));
+    let read = 0;
+    for (const word of [0x00, 0x10, 0x30, 0x40]) {
+      const got = await link.readEeprom(word, 16).catch(() => null);
+      if (got === null) continue;
+      expect(got).toEqual({ ok: true, value: right(word) });
+      read += 1;
+    }
+    expect(read).toBeGreaterThanOrEqual(3);
+    expect(await link.readOdometer()).toEqual({ ok: true, value: 123_456 });
+    expect(await link.readFaults()).toEqual({ ok: true, value: new Uint8Array(0) });
+  });
+
+  it('sends nothing extra when every answer comes', async () => {
+    const { link, controls } = await inOrder(-1, 0);
+    await link.readEepromWords(0, 64);
+    await link.readVin();
+    expect(controls).toEqual([0x00, 0x06, 0x06, 0x06, 0x06, 0x02]);
+  });
+
+  it('gives up with an error and no value when the cluster stays silent', async () => {
+    const { link, controls } = await inOrder(1, 3000);
+    await expect(link.readVin()).rejects.toMatchObject({ code: 'READ_TIMEOUT' });
+    await expect(link.readOdometer()).rejects.toMatchObject({ code: 'READ_TIMEOUT' });
+    // Three short reads, and the odometer was never asked for.
+    expect(controls).toEqual([0x00, 0x02, 0x02, 0x02, 0x06, 0x06, 0x06]);
+  });
+
+  it.each([
+    ['while a short read waits for its answer', 20, 1],
+    ['in the pause between two short reads', 250, 1],
+    ['while the second one waits', 450, 2],
+  ])('STOP pressed %s ends it: the next telegram is the 9F, and the last', async (_when, press, shortReads) => {
+    const { link, controls } = await inOrder(1, 2000);
+    await expect(link.readVin()).rejects.toMatchObject({ code: 'READ_TIMEOUT' });
+    const next = link.readOdometer().catch((e: unknown) => e);
+    await new Promise((r) => setTimeout(r, press));
+    const stopped = link.stop();
+    expect(await next).toMatchObject({ code: 'NOT_SENT' });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(controls.slice(0, 4 + shortReads + 1)).toEqual([0x00, 0x02, 0x02, 0x02, ...Array<number>(shortReads).fill(0x06), 0x9f]);
+    // A 9F that got no answer is sent once more; nothing else is.
+    expect(controls.slice(4 + shortReads).every((c) => c === 0x9f)).toBe(true);
+    await stopped;
   });
 });
 
