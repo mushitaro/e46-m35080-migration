@@ -88,7 +88,8 @@ export interface Hold extends Talk {
     write(body: Uint8Array, permit: WritePermit, options?: WriteOptions): Promise<Uint8Array>;
     /**
      * Changes the speed of the cable only. What has to be said to the other side before and after is
-     * the protocol's business. The first speed comes back when the hold ends.
+     * the protocol's business. The first speed comes back when the hold ends. Requests that got no
+     * answer in the hold stay open across that.
      */
     changeBaudRate(baudRate: number): Promise<void>;
 }
@@ -193,6 +194,8 @@ export class Link {
      * pauses and repeats of a read that is in trouble. For what must not wait, such as switching an
      * output off. An exchange whose request is already on the wire is finished first, for at most
      * the time of one answer; one that has not sent yet gives way and takes its turn afterwards.
+     * So does a read whose try before got no answer at all: it lets go of the wait for this try's
+     * answer and is asked again afterwards.
      *
      * It is a write like any other: the gate is asked, the permit is used up, it goes out once. It
      * does not run `prepare`, and no marker goes in front of it. It rejects only when it never
@@ -306,7 +309,7 @@ export class Link {
         } finally {
             if (changedSpeed) {
                 await this.whenIdle();
-                await this.restart().catch(() => {});
+                await this.firstSpeed().catch(() => {});
             }
             release();
         }
@@ -322,7 +325,11 @@ export class Link {
      *
      * `leave` runs however `work` ended. After a lost cable the link first tries to open it again.
      * Then the link sets its own side back to the first speed, and every device starts with
-     * `prepare` again at its next request.
+     * `prepare` again at its next request. A run that says `goesOn`, and that ended well, leaves
+     * both as they are.
+     *
+     * The end of a run does not close the requests that got no answer in it: their answers can
+     * still come, to the read that follows the run as well.
      */
     async writeRun<T>(peer: Peer, permit: WriteRunPermit, run: WriteRun<T>): Promise<T> {
         if (this.options.writeRuns !== true) throw new LinkError('gate-closed', 'This link was built without write runs');
@@ -374,6 +381,7 @@ export class Link {
 
         let result: { worked: true; value: T } | { worked: false; error: unknown };
         let leaveProblem: unknown = null;
+        let goesOn = false;
         try {
             // The wait for the line may have outlasted the permit, and someone else may have used it.
             refuse();
@@ -395,17 +403,24 @@ export class Link {
             }
             phase = 'over';
             await turn;
+            goesOn = run.goesOn === true && result.worked && leaveProblem === null && !lost;
             // This side goes back to the first speed, whatever was reached of the device.
-            await this.restart().catch((error: unknown) => (leaveProblem ??= error));
+            if (!goesOn) await this.firstSpeed().catch((error: unknown) => (leaveProblem ??= error));
         } finally {
             phase = 'over';
             this.alone = false;
-            // The device may have started anew, and then it has forgotten the preparation.
-            for (const state of this.peers.values()) {
-                state.prepared = false;
-                state.talkedAt = -Infinity;
+            if (goesOn) {
+                // The same talk goes on: the run was the last word to this device.
+                this.state(peer).talkedAt = performance.now();
+            } else {
+                // The device may have started anew, and then it has forgotten the preparation.
+                for (const state of this.peers.values()) {
+                    state.prepared = false;
+                    state.talkedAt = -Infinity;
+                }
             }
             release();
+            this.scheduleKeepAlive();
         }
         this.options.onEvent?.({
             kind: 'run-ended', peer: peer.name, worked: result.worked,
@@ -641,6 +656,7 @@ export class Link {
                     steps: job.steps,
                     label: job.label,
                     yields: !job.bare && !job.alone,
+                    yieldsWhenSilent: !write,
                     askWhileBusy: !write,
                     marker: !job.alone,
                     // Asked a moment ago, unless the preparation took its time in between.
@@ -720,10 +736,15 @@ export class Link {
         this.baudNow = baudRate;
     }
 
-    /** Forgets what the last connection was waiting for, and goes back to the first speed. */
+    /** After the cable was opened again: forgets what the last connection was waiting for, and goes back to the first speed. */
     private async restart(): Promise<void> {
         this.exchanges.forget();
         // The cable opens again at the last speed; the other side is addressed at the first one.
+        await this.firstSpeed();
+    }
+
+    /** Sets this side back to the speed the link was built with. What is still owed an answer stays owed. */
+    private async firstSpeed(): Promise<void> {
         if (this.baudNow !== this.options.baudRate) await this.setSpeed(this.options.baudRate);
     }
 

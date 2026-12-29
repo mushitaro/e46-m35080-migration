@@ -58,6 +58,12 @@ export interface AskOptions {
      */
     readonly yields?: boolean;
     /**
+     * With `yields`, for a request that may be asked again: the wait for its answer to begin
+     * gives way as well. The request is out by then and stays in the books; it throws
+     * `SteppedAside` all the same.
+     */
+    readonly yieldsWaiting?: boolean;
+    /**
      * When the time of this try is over, where a marker went in front of the request: the answer
      * has to begin by then. Without it the answer has the device's time to begin, from when the
      * request is out.
@@ -77,6 +83,12 @@ export interface RepeatOptions extends AskOptions {
      * not used, and the request is asked as if no earlier answer could still come.
      */
     readonly marker?: boolean;
+    /**
+     * For a read, with `yields`: after a try that got no answer at all, the wait for the next
+     * try's answer gives way to what must go first, as the pauses between the tries do. A
+     * device that said nothing to the last try is not one whose answer is about to begin.
+     */
+    readonly yieldsWhenSilent?: boolean;
     /** Asked once before anything is paused for or cleared, in place of `mayGo`. Throws to keep the request back. */
     readonly before?: () => void;
 }
@@ -123,13 +135,16 @@ const WORTH_REPEATING: ReadonlySet<LinkErrorCode> = new Set(['no-answer', 'cut-s
 /** Why these steps cannot be used, or null. */
 export function ownStepsProblem(own: OwnSteps): string | null {
     if (typeof own.source !== 'string' || own.source.trim() === '') return 'The steps of a request need a source';
-    for (const ms of [own.againAfterMs, own.faultRestMs]) {
+    for (const ms of [own.againAfterMs, own.faultRestMs, own.markAgainAfterMs]) {
         if (ms !== undefined && !(Number.isFinite(ms) && ms >= 0)) return 'A pause is a number of milliseconds, 0 or more';
     }
     return null;
 }
 
-/** Thrown by an exchange that gave way before it sent anything (`AskOptions.yields`). */
+/**
+ * Thrown by an exchange that gave way: before it sent anything (`AskOptions.yields`), or while
+ * it waited for an answer that had not begun (`AskOptions.yieldsWaiting`).
+ */
 export class SteppedAside extends LinkError {
     constructor() {
         super('cancelled', 'Gave way to a request that goes first', { outcome: 'not-sent' });
@@ -162,7 +177,7 @@ export class Exchanges {
     /** When the last exchange ended, whoever it was with. */
     private heardAt = -Infinity;
     private aside = false;
-    /** True while a wait may be ended by `makeWay`: the wait for a marker's answer to begin, for a request that yields. */
+    /** True while a wait may be ended by `makeWay`: for a request that yields, the wait for the answer to begin of a marker, or of a read after a try without any answer. */
     private endable = false;
     private wake: (() => void) | null = null;
 
@@ -214,7 +229,7 @@ export class Exchanges {
             // does today, however much the device still has to say.
             let beginBy = Math.min(now() + answerMs, options.until ?? Infinity);
             for (;;) {
-                const { frame, bytes } = await this.takeMessage(peer, answerMs, Math.max(0, beginBy - now()));
+                const { frame, bytes } = await this.takeMessage(peer, answerMs, Math.max(0, beginBy - now()), yields && options.yieldsWaiting === true);
                 // "Working on it, the answer follows": where the device's timing allows for that,
                 // the request stays open and the next message is waited for.
                 if (peer.timing.busy && peer.judge(body, frame) === 'wait') {
@@ -297,12 +312,14 @@ export class Exchanges {
                 if (options.marker !== false && peer.marker && this.owes(peer).some((entry) => entry.ask !== ask && !entry.marker)) {
                     if (yields && this.aside) throw new SteppedAside();
                     // The marker and the request share the time one try has today.
-                    until = await this.clearBehind(peer, body, options.answerMs ?? peer.timing.answerMs, yields);
+                    until = await this.clearBehind(peer, body, options.answerMs ?? peer.timing.answerMs, yields, own?.markAgainAfterMs);
                     if (now() >= until) {
                         throw new LinkError('line-disturbed', `Earlier answers of ${peer.name} took the time of this try`, { outcome: 'not-sent' });
                     }
                 }
-                let reply = await this.exchange(peer, body, mayGo, until === undefined ? options : { ...options, until }, ask);
+                // Nothing at all came to the try before: this one's wait is not worth more than what must go first.
+                const yieldsWaiting = options.yieldsWhenSilent === true && lastError instanceof LinkError && lastError.code === 'no-answer';
+                let reply = await this.exchange(peer, body, mayGo, { ...options, until, yieldsWaiting }, ask);
                 if (options.askWhileBusy) reply = await this.whileBusy(peer, body, reply, mayGo, options, ask);
                 if (peer.judge(body, reply) === 'unrelated') {
                     // Not an answer to this question, by the device's own measure. The right one may still come.
@@ -363,15 +380,17 @@ export class Exchanges {
     }
 
     /**
-     * Asks an exchange that has nothing on the wire to give way: one that pauses before a try, or
-     * rests, is about to send, or waits for the answer to a marker to begin. One whose own
-     * request is on the wire goes on until its answer or the end of its wait.
+     * Asks an exchange to give way: one that pauses before a try, or rests, is about to send, or
+     * waits for the answer to a marker to begin. One whose own request is on the wire goes on
+     * until its answer or the end of its wait, but for a read whose try before got no answer at
+     * all (`RepeatOptions.yieldsWhenSilent`): its wait ends as a marker's does.
      */
     makeWay(): void {
         this.aside = true;
         this.wake?.();
-        // A wait of the link's own, for the answer to a marker that has not begun: nobody needs
-        // that answer now, and the marker stays in the books.
+        // The wait for an answer that has not begun, to a marker or to a read that was not
+        // answered the last time either: nobody needs that answer now, and the request stays
+        // in the books.
         if (this.endable) this.cable.endWait?.();
     }
 
@@ -408,37 +427,94 @@ export class Exchanges {
      *
      * A marker that got no answer stays open like any request. Its answer may still come, also
      * after this is done: it is told by its form and thrown away wherever it arrives.
+     *
+     * With `againAfterMs` (`OwnSteps.markAgainAfterMs`), for a device that may not hear a marker
+     * while it works on an earlier request: a late answer starts the time again, and silence that
+     * long behind it sends another marker. Then the try can take longer than a try takes today.
+     * It still ends: no more messages are waited for than can be owed, and each further marker
+     * needs a late answer before it.
      */
-    private async clearBehind(peer: Peer, next: Uint8Array, answerMs: number, yields: boolean): Promise<number> {
+    private async clearBehind(peer: Peer, next: Uint8Array, answerMs: number, yields: boolean, againAfterMs?: number): Promise<number> {
         const owed = this.owes(peer);
         // The marker must be told from the questions that are open and from the one that follows it.
         const questions = [...owed.filter((entry) => !entry.marker).map((entry) => entry.body), next];
-        const body = peer.marker?.([...owed.map((entry) => entry.body), next]) ?? peer.marker?.(questions) ?? null;
-        if (!body || questions.some((question) => sameBytes(question, body)) || !this.mayMark(peer, body)) {
-            throw new LinkError('line-disturbed', `Earlier answers of ${peer.name} may still come, and it has no read that tells them apart`, { outcome: 'not-sent' });
-        }
-        const request = peer.framing.encode(peer.address, body);
-        await this.rest(peer, false);
-        this.watch?.began('marker', now());
-        const until = now() + answerMs;
-        let answered = false;
-        try {
+        const choose = (): Uint8Array => {
+            const body = peer.marker?.([...owed.map((entry) => entry.body), next]) ?? peer.marker?.(questions) ?? null;
+            if (!body || questions.some((question) => sameBytes(question, body)) || !this.mayMark(peer, body)) {
+                throw new LinkError('line-disturbed', `Earlier answers of ${peer.name} may still come, and it has no read that tells them apart`, { outcome: 'not-sent' });
+            }
+            return body;
+        };
+        let until = 0;
+        const mark = async (body: Uint8Array) => {
+            const request = peer.framing.encode(peer.address, body);
+            await this.rest(peer, false);
+            this.watch?.began('marker', now());
+            // The time of the try runs from the first marker, or from the last late answer.
+            until ||= now() + answerMs;
             try {
                 await this.cable.send(request);
             } catch (e) {
                 throw this.translate(e, 'not-sent');
             }
-            // More messages than this cannot be owed: the open requests, this marker, and a few that nobody knows of.
-            let mayStillCome = owed.length + 1 + 4;
             this.owe(peer, this.entry(peer, body, {}, true));
             this.counts.markers++;
             if (this.returns) await this.takeReturned(request, answerMs, 'not-sent');
             this.watch?.sent(this.returns);
+        };
+        // More messages than this cannot be owed: the open requests, this marker, and a few that nobody knows of.
+        let mayStillCome = owed.length + 1 + 4;
+        const first = choose();
+        let answered = false;
+        try {
+            for (let body = first; ; body = choose()) {
+                try {
+                    await mark(body);
+                    break;
+                } catch (e) {
+                    // Only where the app asked for it: the end of a late answer stood where the
+                    // marker was to come back. The marker is out and stays in the books.
+                    if (againAfterMs === undefined || !(e instanceof LinkError) || e.returned !== 'other' || this.cable.fault !== null || mayStillCome-- === 0) throw e;
+                    // Until nothing more arrives, and no longer than an answer may take to begin.
+                    const quietBy = now() + answerMs;
+                    for (let queued = -1; queued !== this.cable.queued; ) {
+                        if (now() >= quietBy) throw e;
+                        queued = this.cable.queued;
+                        await this.pause(againAfterMs, yields);
+                    }
+                    await this.clear(peer);
+                    until = now() + answerMs;
+                    if (!owed.some((open) => !open.marker)) {
+                        // What was waiting held the answer that ends the earlier requests.
+                        answered = true;
+                        return until;
+                    }
+                }
+            }
+            // How long nothing may arrive before another marker goes out. Only after a late answer, and only where the app asked for it.
+            let silenceMs = Infinity;
             for (;;) {
                 if (mayStillCome-- === 0) throw new LinkError('line-disturbed', `${peer.name} keeps sending, and none of it answers the marker`, { outcome: 'not-sent' });
-                const entry = this.settle(peer, (await this.takeMessage(peer, answerMs, Math.max(0, until - now()), yields)).frame);
-                // A late answer to a request before the marker, or something nobody asked for. Nobody gets it.
-                if (!entry?.marker) this.counts.thrownAway++;
+                const left = Math.max(0, until - now());
+                let frame: Frame;
+                try {
+                    ({ frame } = await this.takeMessage(peer, answerMs, Math.min(left, silenceMs), yields));
+                } catch (e) {
+                    if (silenceMs >= left || !(e instanceof LinkError) || e.code !== 'no-answer') throw e;
+                    // The device was at an earlier request when the marker went out, and may not have heard it.
+                    silenceMs = Infinity;
+                    await mark(choose());
+                    continue;
+                }
+                const entry = this.settle(peer, frame);
+                if (!entry?.marker) {
+                    // A late answer to a request before the marker, or something nobody asked for. Nobody gets it.
+                    this.counts.thrownAway++;
+                    if (againAfterMs !== undefined) {
+                        silenceMs = againAfterMs;
+                        until = now() + answerMs;
+                    }
+                }
                 // A marker was answered: what was asked before it is over. A request that went out
                 // after that marker, ahead of everything, is waited for as well.
                 else if (!owed.some((open) => !open.marker)) break;

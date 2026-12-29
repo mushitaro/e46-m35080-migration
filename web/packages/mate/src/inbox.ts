@@ -82,7 +82,7 @@ export class Inbox {
             if (left <= 0) {
                 throw new CableError(
                     'timeout',
-                    `Timed out after ${timeoutMs} ms with ${this.size} of ${count} byte(s)`,
+                    `Timed out after ${Math.round(timeoutMs)} ms with ${this.size} of ${count} byte(s)`,
                 );
             }
             this.observer?.waitStarted?.(performance.now());

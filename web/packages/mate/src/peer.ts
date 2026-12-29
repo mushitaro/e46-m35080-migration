@@ -206,6 +206,13 @@ export interface OwnSteps {
     readonly afterFault?: 'until-quiet' | 'started-again';
     /** False leaves the line as it is when the last try failed. The link clears it once more. */
     readonly clearAtEnd?: boolean;
+    /**
+     * For a device that may not hear a marker while it works on an earlier request. After a late
+     * answer the marker gets its time again, and this much silence behind that answer sends
+     * another marker. A try can then take longer than the time of one answer. Without it one
+     * marker goes out per try, and the marker and the request share the time of that try.
+     */
+    readonly markAgainAfterMs?: number;
     /** Where this way of asking is on record. */
     readonly source: string;
 }
@@ -303,4 +310,12 @@ export interface WriteRun<T> {
     leave(talk: WriteTalk): Promise<void>;
     /** Stops `work` from sending more. `leave` still runs and may send. */
     readonly signal?: AbortSignal;
+    /**
+     * The same talk goes on after the run: this side stays at the speed that `leave` ended at, and
+     * no device is prepared again. For a run after which the app goes on with the same device at
+     * once, such as reading back what was written. It counts only when `work` and `leave` both
+     * ended well and the cable was not lost; otherwise the run ends as one without it. The app then
+     * has to bring both sides back to the first speed itself, in a `Link.hold` or a later run.
+     */
+    readonly goesOn?: true;
 }
