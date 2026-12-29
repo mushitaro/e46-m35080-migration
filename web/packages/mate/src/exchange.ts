@@ -84,6 +84,12 @@ export interface RepeatOptions extends AskOptions {
      */
     readonly marker?: boolean;
     /**
+     * The request is one that is sent a single time. Where a request to the same device is in doubt
+     * (nothing of it came back from the line), it counts as open before this one goes: the marker
+     * is asked first, and without its answer this request stays unsent.
+     */
+    readonly once?: boolean;
+    /**
      * For a read, with `yields`: after a try that got no answer at all, the wait for the next
      * try's answer gives way to what must go first, as the pauses between the tries do. A
      * device that said nothing to the last try is not one whose answer is about to begin.
@@ -346,6 +352,10 @@ export class Exchanges {
                 // device that has a marker is asked it first. Where only earlier tries of this
                 // request are open, whatever comes answers it, and nothing more is sent than today.
                 let until: number | undefined;
+                // A request that cannot be asked again does not go onto a line that is in doubt: a
+                // device that heard the request before may answer it into this one, or the line
+                // may stand still and take this one along without saying so.
+                if (options.once === true && options.marker !== false && peer.marker) this.lineSpoke(peer.address);
                 if (options.marker !== false && peer.marker && this.owes(peer).some((entry) => entry.ask !== ask && !entry.marker)) {
                     if (yields && this.aside) throw new SteppedAside();
                     // The marker and the request share the time one try has today.
@@ -360,7 +370,7 @@ export class Exchanges {
                 if (this.sharedBy === ask && !reply.certain && options.marker !== false && peer.marker) {
                     // The same request went out before and nothing came back from the line then. Whether
                     // this answers that one or this one cannot be told; the next try has the marker in front.
-                    throw new LinkError('line-disturbed', `${peer.name} may have answered the same request from before, which the line had not returned`, { outcome: 'unknown', reply: reply.body, received: reply.bytes });
+                    throw new LinkError('line-disturbed', `${peer.name} may have answered the same request from before, which the line had not returned`, { outcome: 'unknown', received: reply.bytes });
                 }
                 if (options.askWhileBusy) reply = await this.whileBusy(peer, body, reply, mayGo, options, ask);
                 if (peer.judge(body, reply) === 'unrelated') {
