@@ -17,7 +17,7 @@ Browser (Next.js PWA, TSUNAGI ///M)
                ═══ USB CDC ═══► Arduino UNO (bridge firmware: frame → one SPI op → reply)
                ─── SPI ───► M35080, off the cluster (SOP8→DIP8 adapter on a breadboard)
 
-  THE CLUSTER  useKombiLink ─ kombiLink ─ mayRun ─ ds2-core
+  THE CLUSTER  useKombiLink ─ kombiLink ─ mayRun ─ ds2-core ─ vehicle-link
                ═══ K+DCAN cable, K-line, 9600 8E1 ═══► the cluster on the bench (DS2, address 0x80)
 ```
 

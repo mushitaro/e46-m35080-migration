@@ -114,7 +114,8 @@ if (UPDATE) {
     cpSync(join(UPSTREAM, f), join(VENDORED, f));
   }
   const manifest = {
-    '//': 'Written by scripts/verify-ds2-core-sync.mjs --update from the UPSTREAM bytes. Do not edit, and do not edit packages/ds2-core/ - change it upstream and update.',
+    // The other copies keep their entries: scripts/verify-vehicle-link-sync.mjs writes to the same file.
+    ...readManifest(),
     'ds2-core': {
       upstream: 'E46M3 /// MONITORING, packages/ds2-core',
       repository: 'https://github.com/mushitaro/E46M3-Monitoring',

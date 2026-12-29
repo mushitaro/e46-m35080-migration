@@ -2,7 +2,7 @@
  * A cluster that answers DS2, for PRACTICE and for the tests.
  *
  * It is the DEVICE that is simulated, not the link (tsunagi-m-link section 24): the real
- * WebSerialTransport and Ds2Link run against it through ds2-core's simulated port, so the echo,
+ * cable code and Ds2Link run against it through ds2-core's simulated port, so the echo,
  * the framing and the retries are the ones a real cable gets. And it keeps STATE rather than a
  * script - a needle it was told to hold stays there until the session ends, a lamp stays lit until
  * the next lamp telegram - so what the reader sees in PRACTICE is what the tool did.
@@ -354,7 +354,7 @@ export class SimulatedKombi {
   }
 }
 
-/** A simulated cluster behind a simulated serial port, ready for a WebSerialTransport. */
+/** A simulated cluster behind a simulated serial port, ready for kombiCable. */
 export function simulatedKombiPort(options: SimulatedKombiOptions, script: ExchangeBehavior[] = []) {
   const kombi = new SimulatedKombi(options);
   // A test's own script runs first; the cluster's faults append to the same array as they happen.

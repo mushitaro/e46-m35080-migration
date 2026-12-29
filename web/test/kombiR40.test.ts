@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WebSerialTransport } from '@tsunagi/ds2-core';
+import { kombiCable } from '@/lib/kombi/cable';
 import * as drives from '@/lib/kombi/actuations';
 import * as reads from '@/lib/kombi/reads';
 import { checksFor } from '@/lib/kombi/checks';
@@ -70,7 +70,7 @@ describe('KOMBIR40', () => {
   it('is named at CONNECT from an IDENT like the bench cluster sent, and reads its EEPROM', async () => {
     const chip = lateImage();
     const { kombi, requestPort } = simulatedKombiPort({ variant: 'KOMBIR40', chip, diagIndex: 0x54 });
-    const link = new KombiLink(new WebSerialTransport({ requestPort }));
+    const link = new KombiLink(kombiCable(requestPort));
     const identity = await link.connect();
     expect(identity.variant).toBe('KOMBIR40');
     const read = await link.readEepromWords(0, 0x20);

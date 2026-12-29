@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { Ds2Error, Ds2Status, WebSerialTransport, isDs2Error, type ExchangeBehavior, type TraceEntry } from '@tsunagi/ds2-core';
+import { Ds2Error, Ds2Status, isDs2Error, type ExchangeBehavior, type TraceEntry } from '@tsunagi/ds2-core';
+import { kombiCable } from '@/lib/kombi/cable';
 import { KombiGateError, KombiLink, silenceOf } from '@/lib/kombi/kombiLink';
 import { GAUGE_IDS, KOMBI_VARIANTS, lampBits, wordToByteAddress, type KombiVariant } from '@/lib/kombi/protocol';
 import {
@@ -11,7 +12,7 @@ import {
 import { lateImage } from './support/lateImage';
 
 /**
- * The REAL WebSerialTransport and Ds2Link, driven through KombiLink, against a simulated cluster
+ * The REAL cable code and Ds2Link, driven through KombiLink, against a simulated cluster
  * (tsunagi-m-link section 24). Assertions are on what reached the device - its own trace - as
  * well as on what the link reports.
  */
@@ -30,7 +31,7 @@ function chip(): Uint8Array {
 
 async function bench(options: Partial<SimulatedKombiOptions> & { variant: KombiVariant }, script: ExchangeBehavior[] = []) {
   const sim = simulatedKombiPort({ chip: chip(), ...options }, script);
-  const link = new KombiLink(new WebSerialTransport({ requestPort: sim.requestPort }), { timings: FAST });
+  const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
   opened.push(link);
   const identity = await link.connect();
   return { ...sim, link, identity };
@@ -223,7 +224,7 @@ describe('failures', () => {
 
   it('a cluster that never answers IDENT is not connected', async () => {
     const sim = simulatedKombiPort({ variant: 'KOMBI46', chip: chip() }, [{ kind: 'dead' }, { kind: 'dead' }, { kind: 'dead' }]);
-    const link = new KombiLink(new WebSerialTransport({ requestPort: sim.requestPort }), { timings: FAST });
+    const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
     await expect(link.connect()).rejects.toBeDefined();
     expect(link.isConnected).toBe(false);
     await expect(link.readVin()).rejects.toMatchObject({ code: 'NOT_CONNECTED' });
@@ -232,7 +233,7 @@ describe('failures', () => {
   it('says where IDENT went quiet: no echo at all is the cable, an echo and then nothing is the cluster', async () => {
     const quiet = async (kind: 'dead' | 'silent') => {
       const sim = simulatedKombiPort({ variant: 'KOMBI46', chip: chip() }, [{ kind }, { kind }, { kind }]);
-      const link = new KombiLink(new WebSerialTransport({ requestPort: sim.requestPort }), { timings: FAST });
+      const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
       await expect(link.connect()).rejects.toMatchObject({ code: 'READ_TIMEOUT' });
       return { silence: link.lastSilence, outcome: link.sent.at(-1)?.outcome };
     };
@@ -277,7 +278,7 @@ describe('PRACTICE cluster', () => {
   it('is the practice chip with one word different, and reports the coded VIN', async () => {
     const image = chip();
     const sim = simulatedKombiPort(practiceKombiOptions('KOMBI46R', image));
-    const link = new KombiLink(new WebSerialTransport({ requestPort: sim.requestPort }), { timings: FAST });
+    const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
     opened.push(link);
     await link.connect();
     const read = await link.readEepromWords(0, 0x40);

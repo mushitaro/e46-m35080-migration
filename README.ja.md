@@ -77,7 +77,7 @@ MOROMI を仕込んだ方は、サインインすると、加えて：
 ```bash
 cd web && npm install
 npm run dev            # http://localhost:5049（リリースと同じ画面）
-npm run test           # 画面の決まり → BMW のデータの検査 → ds2-core → vitest
+npm run test           # 画面の決まり → BMW のデータの検査 → 写しのパッケージの照合 → vitest
 npm run typecheck      # アプリと functions/
 npm run gate:verify    # ゲートが正本と同じか
 npm run build          # 静的な書き出し（本番の名前）
