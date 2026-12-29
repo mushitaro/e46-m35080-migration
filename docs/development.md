@@ -33,18 +33,14 @@ web/                      Next.js 16 + React 19 + Tailwind v4 PWA
                           useCases, useAssistant (the ACW switch)
   lib/copy                chrome words (one language), and JA/EN prose per surface
   lib/sync                SYNC, the error records, the one way to the API (owner-sync.ts is a kit copy)
-  packages/mate           the K+DCAN cable and the link on it, vendored from mate-tsunagi
-  packages/ds2-next       the DS2 frame, the read requests and the cluster's peer, vendored from
-                          E46M3-Monitoring-data (VENDOR.json pins both)
-  packages/ds2-core       the simulated cluster's serial port (PRACTICE and the tests), vendored
-                          from E46M3 /// MONITORING
+  packages/ds2-core       the DS2 core, vendored from E46M3 /// MONITORING (VENDOR.json pins it)
   components              ///M UI: wiring and bench diagrams, guides, hex view, panels
   functions               the preview's owner gate (_owner-gate/ is a kit copy) and /api:
                           sessions (SYNC), diagnostics (error records), ref (reference data),
                           bridge (the assistant's ticket and socket)
   migrations              the preview's D1 tables
   scripts                 build-id · brand-preview · gen-sw · verify-export · deploy ·
-                          verify-deploy · gate-verify · verify-ds2-core-sync · verify-line-sync ·
+                          verify-deploy · gate-verify · verify-ds2-core-sync ·
                           upload-refdata · sync-aliexpress (BOM → links)
   data                    parts.json and bench-parts.json (the BOMs) · aliexpress.json
   test                    domain, codec, device simulators, workflow, hubs, coding, TEST
@@ -95,7 +91,7 @@ localhost is a secure context, so the UNO and the K+DCAN cable work there as on 
 preview. For the gate and SYNC, see [Running the gate and SYNC locally](#running-the-gate-and-sync-locally).
 
 ```bash
-npm run test        # token rules → BMW-data guard → vendor checks → the vitest suite
+npm run test        # token rules → BMW-data guard → ds2-core vendor check → the vitest suite
 npm run typecheck   # the app, then functions/
 npm run build       # static export to web/out (production identity)
 python -m unittest discover -s ../tools/refdata   # the generator

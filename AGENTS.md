@@ -66,7 +66,7 @@ DS2 越しに机上で確かめる（TEST）。同じ机上で、症状から基
 `web/` で、この順に：
 
 ```
-npm run test        # check_ui_tokens → check-bmw-data → verify-ds2-core-sync → verify-line-sync → vitest
+npm run test        # check_ui_tokens → check-bmw-data → verify-ds2-core-sync → vitest
 npm run typecheck   # app と functions/
 npm run build       # 出力をパイプに通さない（終了コードが grep のものになる）
 ```
@@ -80,18 +80,7 @@ npm run build       # 出力をパイプに通さない（終了コードが gre
 
 ## vendoring と参照データ
 
-- メータとの通信は二つの写し。`web/packages/mate/`（`mushitaro/mate-tsunagi`：ケーブルと、一往復ずつ運ぶリンク）と
-  `web/packages/ds2-next/`（`mushitaro/E46M3-Monitoring-data` の `ds2-next/`：DS2 の枠、読む要求、メータの待ち時間）。
-  ここで編集しない。何を取るかは `web/scripts/verify-line-sync.mjs` の `COPIES`、どの版かは `VENDOR.json`。版を替えるのは
-  `node scripts/verify-line-sync.mjs --update mate=<clone> ds2-next=<clone>` の一回。取るのは ds2-next の
-  `src/` だけ（`src/` の外には SGBD のジョブ名と値の名前がある）。答えを読むのは `lib/kombi/decode.ts` のまま。
-- `web/lib/kombi/kombiLink.ts` が Mate の `Link` を持ち、`mayRun` をその門として渡す（送る直前に、聞き直しのたびに聞かれる）。
-  ゴングとピエゾは Mate の「書き込み」で、許可 1 つ・送信 1 回。ほかは状態を決めるか読むだけなので聞き直す。
-  エラーの番号（`READ_TIMEOUT` ほか。画面・報告・CASE が読む）は `web/lib/kombi/lineError.ts` だけが付ける。
-- 部品にまだ無いものは、アプリの側に分けて置く：動かす電文（ランプ・針・出力・ゴング・ピエゾ）は `lib/kombi/actuations.ts`、
-  KOMBIR40 は KOMBI46 と同じ相手として話す。UNO はまだ `web/lib/transport/webSerialTransport.ts`（チップに書く道なので、
-  実機で試すまで替えない）。
-- `web/packages/ds2-core/` は E46M3 /// MONITORING の `packages/ds2-core`（コミット `2468cf2e`）をバイト単位で写したもの。使うのは模擬のメータ（`lib/kombi/simulatedKombi.ts`、PRACTICE と試験）だけで、実物のメータへの道では使わない（`test/vendor.test.ts` が見る）。`web/packages/VENDOR.json` の sha256 と `scripts/verify-ds2-core-sync.mjs`（`npm run test` の中）が照合する。ここで編集しない。上流を直して写し直す。
+- `web/packages/ds2-core/` は E46M3 /// MONITORING の `packages/ds2-core`（コミット `2468cf2e`）をバイト単位で写したもの。`web/packages/VENDOR.json` の sha256 と `scripts/verify-ds2-core-sync.mjs`（`npm run test` の中）が照合する。ここで編集しない。上流を直して写し直す。
 - **NCS / SGBD 由来のデータ（コーディング定義・ランプや入力の名前）は repo にもビルドにも入れない**（`THIRD-PARTY-NOTICES.md` 3.3）。生成は `tools/refdata/gen_refdata.py`（入力は環境変数、出力は repo の外の `REFDATA_OUT`）、配信は R2 `m35080-refdata` → `/api/ref/<name>`（サインインした持ち主だけ、`private, no-store`）、アプリではメモリ上だけ。訳語は非公開の data repo（`E46M3-Monitoring-data/terms/m35080/`）。
 - テストは合成データだけ（`web/test/support/codingDoc.ts` など）。実チップと実定義での照合は環境変数（`NCS_REFDATA` / `M35080_DUMPS`）があるときだけ走り、集計値だけを出す。実ダンプや定義の中身をツールに出力させない。
 - コードが NCS のキーワードを名前で引くのは、構造上の鍵（コーディングインデックスなど）に限る。定義の中身（項目・選択肢・ブロックの名前）はコミットしない。

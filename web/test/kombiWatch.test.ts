@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { kombiCable } from '@/lib/kombi/cable';
+import { WebSerialTransport } from '@tsunagi/ds2-core';
 import { KombiGateError, KombiLink } from '@/lib/kombi/kombiLink';
 import { KOMBI_VARIANTS, type KombiVariant } from '@/lib/kombi/protocol';
 import { clusterHeldNeedles } from '@/lib/kombi/runGate';
@@ -25,7 +25,7 @@ import { lateImage } from './support/lateImage';
  * each round advances it, so a "20 second" watch is a fixed number of rounds and takes no time.
  */
 
-const FAST = { timing: { answerMs: 60, lateMs: 60, betweenBytesMs: 5, restMs: 0 }, deliveryMs: 5 };
+const FAST = { responseTimeoutMs: 60, retryDelayMs: 1, resyncSettleMs: 0, breakSettleMs: 1 };
 
 const opened: KombiLink[] = [];
 afterEach(async () => {
@@ -35,7 +35,7 @@ afterEach(async () => {
 
 async function bench(options: Partial<SimulatedKombiOptions> & { variant: KombiVariant }) {
   const sim = simulatedKombiPort({ chip: lateImage({ codedVin: 'CD67890', km: 123_456 }), ...options });
-  const link = new KombiLink(kombiCable(sim.requestPort), FAST);
+  const link = new KombiLink(new WebSerialTransport({ requestPort: sim.requestPort }), { timings: FAST });
   opened.push(link);
   await link.connect();
   return { ...sim, link };

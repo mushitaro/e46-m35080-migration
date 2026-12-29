@@ -5,13 +5,8 @@
  * A builder only encodes. Whether a telegram may be sent is runGate.ts's question alone, asked of
  * the bytes a builder produced - so a builder handed a bad argument builds the bad telegram and the
  * gate refuses it, rather than two places each holding half of the rule.
- *
- * The bytes come from the telegram part (packages/ds2-next). Where it has no name for a request - the
- * user-information field, the digital inputs - its `body` takes the bytes from protocol.ts.
  */
 
-import { body } from '@tsunagi/ds2-next/ds2/framing.ts';
-import { request as ask } from '@tsunagi/ds2-next/ds2/requests.ts';
 import {
   AIF_ODOMETER,
   AIF_VIN,
@@ -22,31 +17,28 @@ import {
   INPUT_PORTS_46R,
   KombiControl,
   SEGMENT_EEPROM,
+  request,
   type KombiRequest,
   type KombiVariant,
 } from './protocol';
 
-function built(content: Uint8Array): KombiRequest {
-  return { control: content[0]!, payload: content.slice(1) };
-}
-
 /** Part number, hardware and software numbers, and the diagnosis index the variant comes from. */
 export function readIdent(): KombiRequest {
-  return built(ask.identity());
+  return request(KombiControl.IDENT);
 }
 
 /** The seven-character VIN the cluster holds. */
 export function readVin(): KombiRequest {
-  return built(body(KombiControl.READ_AIF, AIF_VIN));
+  return request(KombiControl.READ_AIF, [AIF_VIN]);
 }
 
 /** The total distance the cluster counts. */
 export function readOdometer(): KombiRequest {
-  return built(body(KombiControl.READ_AIF, AIF_ODOMETER));
+  return request(KombiControl.READ_AIF, [AIF_ODOMETER]);
 }
 
 export function readFaults(): KombiRequest {
-  return built(ask.faults(FAULTS_ALL));
+  return request(KombiControl.READ_FAULTS, [FAULTS_ALL]);
 }
 
 /**
@@ -55,8 +47,8 @@ export function readFaults(): KombiRequest {
  */
 export function readInputs(variant: KombiVariant): KombiRequest[] {
   // A KOMBIR40 reads its ports as a KOMBI46 does.
-  if (variant !== 'KOMBI46R') return [built(body(KombiControl.READ_INPUTS, INPUT_PORTS, ...INPUT_PORTS_46))];
-  return INPUT_PORTS_46R.map((port) => built(body(KombiControl.READ_INPUTS, INPUT_PORTS, port, 0x00)));
+  if (variant !== 'KOMBI46R') return [request(KombiControl.READ_INPUTS, [INPUT_PORTS, ...INPUT_PORTS_46])];
+  return INPUT_PORTS_46R.map((port) => request(KombiControl.READ_INPUTS, [INPUT_PORTS, port, 0x00]));
 }
 
 /**
@@ -65,7 +57,7 @@ export function readInputs(variant: KombiVariant): KombiRequest[] {
  * no such telegram on its list, and the gate refuses it there.
  */
 export function readAnalog(): KombiRequest {
-  return built(ask.liveBlock(ANALOG_BLOCK));
+  return request(KombiControl.READ_INPUTS, [ANALOG_BLOCK]);
 }
 
 /**
@@ -76,17 +68,19 @@ export function readEeprom(variant: KombiVariant, word: number, count: number): 
   if (!Number.isInteger(word) || word < 0 || word > 0xffff) throw new RangeError(`word address ${word}`);
   if (!Number.isInteger(count) || count < 0 || count > 0xff) throw new RangeError(`word count ${count}`);
   // A KOMBIR40 addresses it as a KOMBI46 does: one byte, words 00-FF.
-  return built(ask.memory(SEGMENT_EEPROM, variant !== 'KOMBI46R' ? word & 0xff : word, count));
+  return variant !== 'KOMBI46R'
+    ? request(KombiControl.READ_MEMORY, [SEGMENT_EEPROM, 0x00, 0x00, word & 0xff, count])
+    : request(KombiControl.READ_MEMORY, [SEGMENT_EEPROM, 0x00, (word >> 8) & 0xff, word & 0xff, count]);
 }
 
 /* --------------------------------- session -------------------------------- */
 
 /** Tester present: keeps the diagnostic session, and with it every output this tool is holding. */
 export function keepAlive(): KombiRequest {
-  return built(ask.keepDiagnosis());
+  return request(KombiControl.KEEP_ALIVE);
 }
 
 /** Ends the session. The cluster takes its needles and lamps back and shows its own inputs again. */
 export function endSession(): KombiRequest {
-  return built(ask.endDiagnosis());
+  return request(KombiControl.END_SESSION);
 }

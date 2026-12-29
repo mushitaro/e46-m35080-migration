@@ -51,7 +51,7 @@ const COPY = {
       },
       {
         who: 'E46M3 /// MONITORING',
-        what: 'DS2 の部品（ds2-core）。PRACTICE の TEST で答える模擬のメーターが、この写しを使っています。',
+        what: '実車で測った DS2 の通信（ds2-core）。TEST がベンチのメーターと話すのは、この写しです。',
       },
     ],
     notices: 'ライセンスと出所の全文は THIRD-PARTY-NOTICES.md にあります。',
@@ -83,7 +83,7 @@ const COPY = {
       },
       {
         who: 'E46M3 /// MONITORING',
-        what: 'The DS2 package (ds2-core). The simulated cluster that answers in PRACTICE’s TEST uses a copy of it.',
+        what: 'The DS2 link measured on a car (ds2-core). TEST talks to a cluster on the bench through a copy of it.',
       },
     ],
     notices: 'The full licence and provenance position is in THIRD-PARTY-NOTICES.md.',

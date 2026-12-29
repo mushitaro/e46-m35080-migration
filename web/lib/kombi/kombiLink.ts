@@ -2,33 +2,38 @@
  * The cluster link: every telegram this tool sends a cluster goes through here, and through mayRun
  * first.
  *
- * It owns a Mate Link and never hands it out. Mate asks its gate right before every single send,
- * repeats included, and the gate it is given here IS mayRun - so what was allowed when a telegram was
- * queued is asked again when its turn comes. The heartbeat and the session end go through it too -
- * they are on its list, like everything else that is sent.
+ * It owns a ds2-core Ds2Link and never hands it out. A caller that held the Ds2Link could send any
+ * bytes it liked and the gate would be a suggestion; holding it privately is what makes mayRun the
+ * ONLY way to the wire. The heartbeat and the session end go through the gate too - they are on
+ * its list, like everything else that is sent.
  *
- * Who does what:
- *   packages/mate          one exchange at a time, in order; the echo; waiting; repeats; recovery
- *   packages/ds2-next      the frame, which answers belong to a request, how long a cluster takes
- *   lib/kombi/runGate.ts   what may be sent
- *   here                   how often, the log, where each needle is, the variant, the session
+ * Retries follow tsunagi-m-link section 19. A telegram that did not arrive is re-sent when sending
+ * it twice changes nothing: a read, or a drive that SETS a state (this needle at 40 degrees, these
+ * lamps). The gong and the piezo are events - a lost reply does not mean a lost chime - so they get
+ * one attempt. A negative reply is never re-sent: the cluster heard it and said no.
  *
- * A telegram that did not arrive is sent again when sending it twice changes nothing: a read, or a
- * drive that SETS a state (this needle at 40 degrees, these lamps). The gong and the piezo are events
- * - a lost reply does not mean a lost chime - so to Mate they are writes: one permit, one send. A
- * negative reply is never repeated: the cluster heard it and said no.
- *
- * Requests queue. A click that lands during a heartbeat waits its turn instead of failing.
+ * Ds2Link's gate does not queue; a second entrant is refused with GATE_HELD before anything is
+ * sent. The only thing here that runs without a reader's click is the heartbeat, so a click that
+ * lands during one waits for the gate instead of failing - safe to repeat, because a GATE_HELD
+ * refusal means the bytes never left.
  *
  * Every approved telegram is logged with what came of it (`sent`): what was asked, next to what
  * happened (tsunagi-m-link section 15). The TEST report is built from that log, and the tests audit
  * the device's own trace against it.
  */
 
-import { ds2Framing } from '@tsunagi/ds2-next/ds2/framing.ts';
-import { KOMBI46_TIMING, kombi46Peer } from '@tsunagi/ds2-next/kombi46/peer.ts';
-import { Link, LinkError, permitWrite, type CablePort, type Gate, type Peer, type Timing } from '@tsunagi/mate';
-import { DS2_WIRE } from './cable';
+import {
+  Ds2Error,
+  Ds2Link,
+  Ds2Status,
+  buildDs2Frame,
+  describeStatus,
+  isDs2Error,
+  type Ds2ByteTransport,
+  type Ds2Frame,
+  type Ds2Timings,
+  type LinkTiming,
+} from '@tsunagi/ds2-core';
 import * as drives from './actuations';
 import {
   decodeAnalog,
@@ -42,8 +47,7 @@ import {
   type Ident,
   type PortValue,
 } from './decode';
-import { LineError, errorCode, fromCable, fromLink, isLineError } from './lineError';
-import { EEPROM_MAX_WORDS, KOMBI_ADDRESS, bodyOf, type GaugeId, type KombiRequest, type KombiVariant } from './protocol';
+import { EEPROM_MAX_WORDS, KOMBI_ADDRESS, KombiControl, type GaugeId, type KombiRequest, type KombiVariant } from './protocol';
 import * as reads from './reads';
 import {
   clusterHeldNeedles,
@@ -76,7 +80,7 @@ export type SentOutcome =
   | { kind: 'rejected'; status: number; description: string }
   /** No usable answer: the error's code, verbatim, and for a timeout where the line went quiet. */
   | { kind: 'failed'; code: string; message: string; silence?: LineSilence }
-  /** Refused or given up before its turn came; the bytes never left. */
+  /** The gate stayed held past the wait; the bytes never left. */
   | { kind: 'not-sent' };
 
 /**
@@ -92,11 +96,50 @@ export type SentOutcome =
  */
 export type LineSilence = 'no-echo' | 'partial-echo' | 'no-answer' | 'cut-short';
 
-/** Where the line went quiet, for an error that says it did. Null for anything else. */
-function silenceOf(e: unknown, returned: number): LineSilence | null {
-  if (!isLineError(e) || e.code !== 'READ_TIMEOUT' || !(e.cause instanceof LinkError)) return null;
-  if (e.cause.code === 'no-answer' || e.cause.code === 'cut-short') return e.cause.code;
-  return returned === 0 ? 'no-echo' : 'partial-echo';
+/** What one exchange got back, as the link reports it: the echo whole, and anything after it. */
+export type LineSeen = { echoed: boolean; heardAfterEcho: boolean };
+
+/**
+ * The silence a timeout was, from what the exchange had seen. Null for anything that is not a
+ * timeout - an echo that came back WRONG is ds2-core's ECHO_MISMATCH, which classifies itself.
+ */
+export function silenceOf(e: unknown, seen: LineSeen): LineSilence | null {
+  if (!isDs2Error(e) || e.code !== 'READ_TIMEOUT') return null;
+  const received = (e.detail as { received?: number } | undefined)?.received ?? 0;
+  if (!seen.echoed) return received > 0 ? 'partial-echo' : 'no-echo';
+  return seen.heardAfterEcho || received > 0 ? 'cut-short' : 'no-answer';
+}
+
+/**
+ * Watches each exchange through ds2-core's timing hook. ds2-core is vendored and cannot be taught
+ * to say which of its reads timed out; the hook already marks the one boundary that matters - the
+ * echo read whole - and after it any byte, whether it arrived later or in the echo's own chunk, is
+ * the cluster talking.
+ */
+class LineProbe implements LinkTiming {
+  private seen: LineSeen = { echoed: false, heardAfterEcho: false };
+
+  constructor(private readonly transport: Ds2ByteTransport) {}
+
+  exchangeStart(): void {
+    this.seen = { echoed: false, heardAfterEcho: false };
+  }
+  echoComplete(): void {
+    this.seen = { echoed: true, heardAfterEcho: this.transport.bufferedLength() > 0 };
+  }
+  rx(): void {
+    if (this.seen.echoed) this.seen = { ...this.seen, heardAfterEcho: true };
+  }
+  writeStart(): void {}
+  writeEnd(): void {}
+  parkStart(): void {}
+  parkEnd(): void {}
+  exchangeEnd(): void {}
+
+  /** For the exchange that just failed. */
+  silence(e: unknown): LineSilence | null {
+    return silenceOf(e, this.seen);
+  }
 }
 
 export type SentRecord = {
@@ -117,62 +160,33 @@ export type Identity = {
 };
 
 export type KombiLinkOptions = {
-  /** For the tests, which do not wait as long as a bench does. */
-  timing?: Partial<Timing>;
-  deliveryMs?: number;
+  timings?: Partial<Ds2Timings>;
 };
 
+/** How often a click that met a held gate looks again. */
+const GATE_POLL_MS = 20;
+
 /**
- * What the telegram part says a cluster needs, and how patient this tool is on top of it.
- *
- * `restMs` is the documented pause before the next request. `restFloorMs` lets the link shorten it
- * while every answer comes, and go back when one does not: until the link was replaced this tool sent
- * its next telegram without any pause.
- *
- * `betweenBytesMs` is patience, not a need of the cluster's: the documented 20 ms took an answer that
- * stopped for a moment for one that was cut short. It is waited out only where something is missing.
+ * STOP waits for the exchange in front of it, however that ends. The time every other click gets
+ * (three timeouts) is over before a silent cluster's three tries are, and then no 9F went out at all.
  */
-const CLUSTER_TIMING: Timing = { ...KOMBI46_TIMING, betweenBytesMs: 300, restFloorMs: 0 };
-
-/** A gong or a piezo is never repeated, so its one answer gets longer: this, and `lateMs` on top. */
-const EVENT_ANSWER_MS = 1500;
-/** How long the permit of an event lasts. It may stand behind a read that is being repeated. */
-const EVENT_PERMIT_MS = 30_000;
-
-/** What came back for one telegram: the status, and what follows it. */
-type Reply = { status: number; payload: Uint8Array };
-
-/** The status that says yes. Every other one is a refusal. */
-const ACKNOWLEDGED = 0xa0;
+const STOP_WAIT_MS = 30_000;
 
 export class KombiLink {
-  /**
-   * One peer for the three variants: they share the address and the frame. The part knows the KOMBI46
-   * and the KOMBI46R; a KOMBIR40 is spoken to the same way, as this tool always did.
-   */
-  private readonly peer: Peer;
-  private readonly deliveryMs: number;
-  private link: Link | null = null;
+  private readonly ds2: Ds2Link;
+  private readonly probe: LineProbe;
+  private connected = false;
+  /** STOPs on their way. While there is one, nothing but 9F leaves: no repeat, and no click that was waiting. */
+  private stopping = 0;
   private ctx: GateContext = { variant: null, benchConfirmed: false, needles: clusterHeldNeedles() };
   private identity: Identity | null = null;
   private readonly log: SentRecord[] = [];
-  /** Telegrams handed to the link that have not come to an end. */
-  private pending = 0;
-  /** Bytes the cable delivered since the last telegram was handed to it. */
-  private returned = 0;
-  /** The gate's last refusal, for the error a caller gets. */
-  private refusal: GateRefusal = 'not-allowed';
 
-  constructor(
-    private readonly cable: CablePort,
-    options: KombiLinkOptions = {},
-  ) {
-    this.peer = { ...kombi46Peer({ timing: { ...CLUSTER_TIMING, ...options.timing } }), name: 'the cluster' };
-    this.deliveryMs = options.deliveryMs ?? DS2_WIRE.deliveryMs;
-    cable.observe({
-      sendStarted: () => (this.returned = 0),
-      arrived: (_at, count) => (this.returned += count),
-    });
+  constructor(transport: Ds2ByteTransport, options: KombiLinkOptions = {}) {
+    this.probe = new LineProbe(transport);
+    this.ds2 = new Ds2Link(transport, { address: KOMBI_ADDRESS, timings: options.timings, timing: this.probe });
+    // Asked before every single send, repeats included, so a STOP cuts the repeats in front of it short.
+    this.ds2.setSendGuard((frame) => (this.stopping > 0 && frame[2] !== KombiControl.END_SESSION ? 'the session is being ended' : null));
   }
 
   /** Where the last telegram went quiet, when it timed out: what a failed CONNECT tells the reader to check. */
@@ -182,12 +196,12 @@ export class KombiLink {
   }
 
   get isConnected(): boolean {
-    return this.link !== null;
+    return this.connected;
   }
 
   /** An exchange is on the wire right now. */
   get isBusy(): boolean {
-    return this.pending > 0;
+    return this.ds2.isBusy;
   }
 
   get variant(): KombiVariant | null {
@@ -228,30 +242,24 @@ export class KombiLink {
    * connected: the port is closed again and the error is the caller's.
    */
   async connect(): Promise<Identity> {
-    await this.cable.connect().catch((e: unknown) => {
-      throw fromCable(e);
-    });
-    this.link = new Link({
-      cable: this.cable,
-      wire: { ...DS2_WIRE, deliveryMs: this.deliveryMs },
-      gate: this.gate,
-      readTries: 3,
-    });
+    await this.ds2.connect();
+    this.connected = true;
     try {
       return await this.identify();
     } catch (e) {
-      await this.release().catch(() => {});
+      this.connected = false;
+      await this.ds2.disconnect().catch(() => {});
       throw e;
     }
   }
 
   /** IDENT, and the variant it names. Also the way to ask again after a reply that did not decode. */
   async identify(): Promise<Identity> {
-    const { payload } = await this.send(reads.readIdent());
-    const ident = decodeIdent(payload);
+    const frame = await this.send(reads.readIdent(), 3);
+    const ident = decodeIdent(frame.payload);
     const variant = ident.ok ? variantOf(ident.value.diagIndex) : null;
     this.ctx = { ...this.ctx, variant };
-    this.identity = { ident, variant, reply: Uint8Array.from(payload) };
+    this.identity = { ident, variant, reply: Uint8Array.from(frame.payload) };
     return this.identity;
   }
 
@@ -264,11 +272,14 @@ export class KombiLink {
    */
   async stop(): Promise<boolean> {
     let ended = false;
-    if (this.link) {
+    if (this.connected) {
+      this.stopping += 1;
       try {
-        ended = (await this.send(reads.endSession(), 2)).status === ACKNOWLEDGED;
+        ended = (await this.send(reads.endSession(), 2, true)).controlOrStatus === Ds2Status.ACKNOWLEDGE;
       } catch {
         ended = false;
+      } finally {
+        this.stopping -= 1;
       }
     }
     this.ctx = { ...this.ctx, needles: clusterHeldNeedles() };
@@ -277,28 +288,31 @@ export class KombiLink {
 
   /** stop(), then close the port. The bench confirmation goes with the connection. */
   async disconnect(): Promise<void> {
-    if (this.link) await this.stop();
+    if (this.connected) await this.stop();
+    this.connected = false;
     this.ctx = { variant: null, benchConfirmed: false, needles: clusterHeldNeedles() };
-    await this.release();
-  }
-
-  private async release(): Promise<void> {
-    this.link?.close();
-    this.link = null;
-    await this.cable.disconnect();
+    await this.ds2.disconnect();
   }
 
   /**
-   * Tester present, on the hook's timer. Never throws, never waits: while something else is on the
-   * line the beat is skipped (tsunagi-m-link section 5), and one that fails is a missed beat, not
-   * repeated. Nothing should branch on the result. Mate's own keep-alive stays off: its beats would
-   * not be in the log.
+   * Tester present, on the hook's timer. Never throws, never waits: when the gate is held the line
+   * is busy anyway and the beat is skipped (tsunagi-m-link section 5). Nothing should branch on
+   * the result.
    */
   async keepAlive(): Promise<boolean> {
-    if (!this.link || this.isBusy) return false;
+    if (!this.connected || this.ds2.isBusy) return false;
+    const req = reads.keepAlive();
+    const verdict = mayRun(req, this.ctx);
+    if (!verdict.ok) return false;
+    const record = this.record(req, verdict.kind, verdict.cls);
     try {
-      return (await this.send(reads.keepAlive(), 1)).status === ACKNOWLEDGED;
-    } catch {
+      // No resync and no retry: a heartbeat that fails is simply a missed beat, and the next real
+      // operation resyncs before it sends.
+      const frame = await this.ds2.exchange(req.control, req.payload);
+      record.outcome = outcomeOf(frame);
+      return frame.controlOrStatus === Ds2Status.ACKNOWLEDGE;
+    } catch (e) {
+      record.outcome = failureOf(e, this.probe.silence(e));
       return false;
     }
   }
@@ -306,21 +320,21 @@ export class KombiLink {
   /* ---------------------------------- reads --------------------------------- */
 
   async readVin(): Promise<Decoded<string>> {
-    return decodeVin(this.positive(await this.send(reads.readVin()), 'VIN read').payload);
+    return decodeVin(this.positive(await this.send(reads.readVin(), 3), 'VIN read').payload);
   }
 
   async readOdometer(): Promise<Decoded<number>> {
-    return decodeOdometer(this.positive(await this.send(reads.readOdometer()), 'Odometer read').payload);
+    return decodeOdometer(this.positive(await this.send(reads.readOdometer(), 3), 'Odometer read').payload);
   }
 
   async readFaults(): Promise<Decoded<Uint8Array>> {
-    return decodeFaults(this.positive(await this.send(reads.readFaults()), 'Fault memory read').payload);
+    return decodeFaults(this.positive(await this.send(reads.readFaults(), 3), 'Fault memory read').payload);
   }
 
   async readInputs(): Promise<Decoded<PortValue[]>> {
     const replies: Uint8Array[] = [];
     for (const req of reads.readInputs(this.buildVariant())) {
-      replies.push(this.positive(await this.send(req), 'Input read').payload);
+      replies.push(this.positive(await this.send(req, 3), 'Input read').payload);
     }
     // Refused before anything was sent while the variant is unknown, so the variant is known here.
     return decodeInputs(this.ctx.variant!, replies);
@@ -328,12 +342,12 @@ export class KombiLink {
 
   /** The analogue block, raw. Refused by the gate on a variant that has no such read. */
   async readAnalog(): Promise<Decoded<Uint8Array>> {
-    return decodeAnalog(this.positive(await this.send(reads.readAnalog()), 'Analogue read').payload);
+    return decodeAnalog(this.positive(await this.send(reads.readAnalog(), 3), 'Analogue read').payload);
   }
 
   async readEeprom(word: number, count: number): Promise<Decoded<Uint8Array>> {
-    const { payload } = this.positive(await this.send(reads.readEeprom(this.buildVariant(), word, count)), 'EEPROM read');
-    return decodeEeprom(payload, count);
+    const frame = this.positive(await this.send(reads.readEeprom(this.buildVariant(), word, count), 3), 'EEPROM read');
+    return decodeEeprom(frame.payload, count);
   }
 
   /**
@@ -366,15 +380,15 @@ export class KombiLink {
    */
   async setNeedle(gauge: GaugeId, degrees: number): Promise<void> {
     const before = this.ctx.needles[gauge];
-    let reply: Reply;
+    let frame: Ds2Frame;
     try {
-      reply = await this.send(drives.setNeedle(this.buildVariant(), gauge, degrees));
+      frame = await this.send(drives.setNeedle(this.buildVariant(), gauge, degrees), 3);
     } catch (e) {
       if (mayHaveLanded(e)) this.moveNeedle(gauge, nextNeedleSpan(before, degrees, false));
       throw e;
     }
-    if (reply.status === ACKNOWLEDGED) this.moveNeedle(gauge, nextNeedleSpan(before, degrees, true));
-    this.positive(reply, 'Needle');
+    if (frame.controlOrStatus === Ds2Status.ACKNOWLEDGE) this.moveNeedle(gauge, nextNeedleSpan(before, degrees, true));
+    this.positive(frame, 'Needle');
   }
 
   private moveNeedle(gauge: GaugeId, span: NeedleSpan): void {
@@ -382,29 +396,29 @@ export class KombiLink {
   }
 
   async setLamps(bytes: readonly number[]): Promise<void> {
-    this.positive(await this.send(drives.setLamps(this.buildVariant(), bytes)), 'Lamps');
+    this.positive(await this.send(drives.setLamps(this.buildVariant(), bytes), 3), 'Lamps');
   }
 
   /** One lamp on, every other lamp off. */
   async showLamp(byte: number, bit: number): Promise<void> {
-    this.positive(await this.send(drives.oneLamp(this.buildVariant(), byte, bit)), 'Lamp');
+    this.positive(await this.send(drives.oneLamp(this.buildVariant(), byte, bit), 3), 'Lamp');
   }
 
   async lampsOff(): Promise<void> {
-    this.positive(await this.send(drives.lampsOff(this.buildVariant())), 'Lamps off');
+    this.positive(await this.send(drives.lampsOff(this.buildVariant()), 3), 'Lamps off');
   }
 
   /** Indicators, high beam, rear fog - a KOMBI46 only. */
   async setOutputs(bits: number): Promise<void> {
-    this.positive(await this.send(drives.setOutputs(bits)), 'Outputs');
+    this.positive(await this.send(drives.setOutputs(bits), 3), 'Outputs');
   }
 
   async soundGong(): Promise<void> {
-    this.positive(await this.send(drives.soundGong()), 'Gong');
+    this.positive(await this.send(drives.soundGong(), 1), 'Gong');
   }
 
   async soundPiezo(): Promise<void> {
-    this.positive(await this.send(drives.soundPiezo()), 'Piezo');
+    this.positive(await this.send(drives.soundPiezo(), 1), 'Piezo');
   }
 
   /* -------------------------------- the path -------------------------------- */
@@ -419,103 +433,79 @@ export class KombiLink {
     return this.ctx.variant ?? 'KOMBI46';
   }
 
-  /** The gate Mate asks before every send. An event may not be sent twice; a permit is what says so. */
-  private readonly gate: Gate = (_peer, content) => {
-    const verdict = mayRun({ control: content[0]!, payload: content.slice(1) }, this.ctx);
-    if (!verdict.ok) {
-      this.refusal = verdict.reason;
-      return { refused: verdict.reason };
-    }
-    return isEvent(verdict.kind) ? 'write' : 'read';
-  };
+  private record(req: KombiRequest, kind: RequestKind, cls: RequestClass): SentRecord {
+    const record: SentRecord = {
+      kind,
+      cls,
+      frame: buildDs2Frame(KOMBI_ADDRESS, req.control, req.payload),
+      at: Date.now(),
+      outcome: { kind: 'pending' },
+    };
+    this.log.push(record);
+    return record;
+  }
 
   /**
-   * The one way a telegram leaves: the gate, the log, then the link, which asks the gate again.
-   * `tries` is for what may be repeated; an event goes out once whatever it says.
+   * The one way a telegram leaves: the gate, the log, then the wire. `attempts` is 1 for anything
+   * that must not be sent twice.
    */
-  private async send(req: KombiRequest, tries = 3): Promise<Reply> {
-    const link = this.link;
-    if (!link) throw new LineError('NOT_CONNECTED', 'The cluster link is not connected.', { outcome: 'not-sent' });
+  private async send(req: KombiRequest, attempts: number, ending = false): Promise<Ds2Frame> {
+    if (!this.connected) {
+      throw new Ds2Error('NOT_CONNECTED', 'The cluster link is not connected.', { kind: 'protocol' });
+    }
     const verdict = mayRun(req, this.ctx);
     if (!verdict.ok) throw new KombiGateError(verdict.reason, verdict.kind, req);
-
-    const content = bodyOf(req);
-    const frame = ds2Framing.encode(KOMBI_ADDRESS, content);
-    const record: SentRecord = { kind: verdict.kind, cls: verdict.cls, frame, at: Date.now(), outcome: { kind: 'pending' } };
-    this.log.push(record);
-    this.pending += 1;
+    const record = this.record(req, verdict.kind, verdict.cls);
     try {
-      const answer = isEvent(verdict.kind)
-        ? await link.write(this.peer, content, permitWrite(this.peer, content, EVENT_PERMIT_MS), { answerMs: EVENT_ANSWER_MS })
-        : await link.read(this.peer, content, { tries });
-      record.outcome = { kind: 'acknowledged' };
-      return replyOf(answer);
+      const frame = await this.whenGateFree(() => this.ds2.exchangeWithRetry(req.control, req.payload, { attempts }), ending);
+      record.outcome = outcomeOf(frame);
+      return frame;
     } catch (e) {
-      if (e instanceof LinkError && e.code === 'gate-closed') {
-        record.outcome = { kind: 'not-sent' };
-        throw new KombiGateError(this.refusal, verdict.kind, req);
-      }
-      if (e instanceof LinkError && e.code === 'declined' && e.reply) {
-        // An answer like any other: `positive` turns it into an error where a yes was needed.
-        const reply = replyOf(e.reply);
-        record.outcome = { kind: 'rejected', status: reply.status, description: describeStatus(reply.status) };
-        return reply;
-      }
-      const error = fromLink(e, { sent: frame.length, returned: this.returned });
-      record.outcome = failureOf(error, silenceOf(error, this.returned));
-      throw error;
-    } finally {
-      this.pending -= 1;
+      // The retry throws its LAST attempt's error, and the probe has just watched that attempt.
+      record.outcome = failureOf(e, this.probe.silence(e));
+      throw e;
     }
   }
 
-  /** A negative status is a fact about the cluster: raised, never repeated. */
-  private positive(reply: Reply, what: string): Reply {
-    if (reply.status === ACKNOWLEDGED) return reply;
-    throw new LineError('NEGATIVE_RESPONSE', `${what} was refused: ${describeStatus(reply.status)}`, {
-      outcome: 'answered',
-      status: reply.status,
-    });
+  /**
+   * Waits out a heartbeat. GATE_HELD is thrown before anything is sent, so trying again is safe. A
+   * click that is still waiting when STOP is pressed gives up, or it would go out behind the 9F.
+   */
+  private async whenGateFree<T>(fn: () => Promise<T>, ending: boolean): Promise<T> {
+    const deadline = Date.now() + (ending ? STOP_WAIT_MS : this.ds2.timings.responseTimeoutMs * 3);
+    for (;;) {
+      try {
+        return await fn();
+      } catch (e) {
+        if (!(isDs2Error(e) && e.code === 'GATE_HELD') || Date.now() >= deadline || (this.stopping > 0 && !ending)) throw e;
+        await new Promise((r) => setTimeout(r, GATE_POLL_MS));
+      }
+    }
+  }
+
+  /** A negative status is a fact about the cluster: raised, never retried. */
+  private positive(frame: Ds2Frame, what: string): Ds2Frame {
+    return this.ds2.assertPositive(frame, what);
   }
 }
 
-/** An event happens each time it is sent; everything else on the list reads, or sets a state. */
-function isEvent(kind: RequestKind): boolean {
-  return kind === 'gong' || kind === 'piezo';
-}
-
-function replyOf(answer: Uint8Array): Reply {
-  return { status: answer[0]!, payload: answer.slice(1) };
-}
-
-/** The statuses a DS2 module refuses with, in words for the report. */
-function describeStatus(status: number): string {
-  switch (status) {
-    case 0xa1:
-      return 'busy';
-    case 0xa2:
-      return 'rejected';
-    case 0xb0:
-      return 'parameter error';
-    case 0xb1:
-      return 'function error';
-    case 0xff:
-      return 'not acknowledged';
-    default:
-      return `status 0x${status.toString(16).padStart(2, '0')}`;
-  }
+function outcomeOf(frame: Ds2Frame): SentOutcome {
+  return frame.controlOrStatus === Ds2Status.ACKNOWLEDGE
+    ? { kind: 'acknowledged' }
+    : { kind: 'rejected', status: frame.controlOrStatus, description: describeStatus(frame.controlOrStatus) };
 }
 
 /** Whether bytes may have reached the cluster before this error: not when the gate or the link refused first. */
 function mayHaveLanded(e: unknown): boolean {
   if (e instanceof KombiGateError) return false;
-  return !(isLineError(e) && e.outcome === 'not-sent');
+  return !(isDs2Error(e) && (e.code === 'GATE_HELD' || e.code === 'NOT_CONNECTED'));
 }
 
-function failureOf(e: unknown, silence: LineSilence | null): SentOutcome {
+function failureOf(e: unknown, silence: LineSilence | null = null): SentOutcome {
+  if (isDs2Error(e) && e.code === 'GATE_HELD') return { kind: 'not-sent' };
   return {
     kind: 'failed',
-    code: errorCode(e),
+    code: isDs2Error(e) ? e.code : e instanceof Error ? e.name : 'unknown',
     message: e instanceof Error ? e.message : String(e),
     ...(silence ? { silence } : {}),
   };

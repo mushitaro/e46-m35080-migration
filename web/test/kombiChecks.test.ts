@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { kombiCable } from '@/lib/kombi/cable';
+import { WebSerialTransport } from '@tsunagi/ds2-core';
 import {
   checksFor,
   compareEeprom,
@@ -173,9 +173,8 @@ describe('the needle sweep', () => {
 
   async function benchLink() {
     const sim = simulatedKombiPort({ variant: 'KOMBI46R', chip: lateImage() });
-    const link = new KombiLink(kombiCable(sim.requestPort), {
-      timing: { answerMs: 60, lateMs: 60, betweenBytesMs: 5, restMs: 0 },
-      deliveryMs: 5,
+    const link = new KombiLink(new WebSerialTransport({ requestPort: sim.requestPort }), {
+      timings: { responseTimeoutMs: 120, retryDelayMs: 1, resyncSettleMs: 0, breakSettleMs: 1 },
     });
     opened.push(link);
     await link.connect();

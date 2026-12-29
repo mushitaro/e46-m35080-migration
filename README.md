@@ -75,7 +75,7 @@ Longer: [how it works, in full](docs/guide.md), [the UNO bench](docs/HARDWARE.md
 ```bash
 cd web && npm install
 npm run dev            # http://localhost:5049, what a release draws
-npm run test           # token rules → BMW-data guard → checks of the copied packages → vitest
+npm run test           # token rules → BMW-data guard → ds2-core check → vitest
 npm run typecheck      # the app, then functions/
 npm run gate:verify    # the gate is the canonical one
 npm run build          # static export, production identity

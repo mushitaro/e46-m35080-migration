@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { kombiCable } from '@/lib/kombi/cable';
+import { WebSerialTransport } from '@tsunagi/ds2-core';
 import { CYCLE_MAX, HOLD_MAX_MS, cycleNeedle, holdLamps, holdMs } from '@/lib/kombi/hold';
 import { KombiGateError, KombiLink } from '@/lib/kombi/kombiLink';
 import { KOMBI_VARIANTS, lampBits, type KombiVariant } from '@/lib/kombi/protocol';
@@ -8,7 +8,7 @@ import { lateImage } from './support/lateImage';
 
 /** HOLD and CYCLE against a simulated cluster: what reached it, and how each one ends. */
 
-const FAST = { timing: { answerMs: 60, lateMs: 60, betweenBytesMs: 5, restMs: 0 }, deliveryMs: 5 };
+const FAST = { responseTimeoutMs: 60, retryDelayMs: 1, resyncSettleMs: 0, breakSettleMs: 1 };
 
 const opened: KombiLink[] = [];
 afterEach(async () => {
@@ -18,7 +18,7 @@ afterEach(async () => {
 
 async function bench(options: Partial<SimulatedKombiOptions> & { variant: KombiVariant }, confirmed = true) {
   const sim = simulatedKombiPort({ chip: lateImage({ codedVin: 'CD67890', km: 123_456 }), ...options });
-  const link = new KombiLink(kombiCable(sim.requestPort), FAST);
+  const link = new KombiLink(new WebSerialTransport({ requestPort: sim.requestPort }), { timings: FAST });
   opened.push(link);
   await link.connect();
   link.setBenchConfirmed(confirmed);

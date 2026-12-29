@@ -9,7 +9,7 @@
  * stops the heartbeat and the live inputs, and records how it ended. A button that ran its own
  * teardown would leave the other two ways out without one.
  *
- * PRACTICE is not a mock of this hook or of the link: it is the real cable code and the
+ * PRACTICE is not a mock of this hook or of the link: it is the real WebSerialTransport and the
  * real KombiLink, talking to a simulated cluster through a simulated port. What PRACTICE shows is
  * what the gate, the retries and the finish path actually did.
  *
@@ -19,8 +19,7 @@
  */
 
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import type { SerialPortLike } from '@tsunagi/mate';
-import { kombiCable } from '@/lib/kombi/cable';
+import { WebSerialTransport, getSerial, isDs2Error, toHex, type SerialPortLike } from '@tsunagi/ds2-core';
 import { KombiGateError, KombiLink, type LineSilence } from '@/lib/kombi/kombiLink';
 import { lampBits, OUTPUT_PORT_MASK, type GaugeId, type KombiVariant } from '@/lib/kombi/protocol';
 import {
@@ -33,8 +32,7 @@ import {
 import { cycleNeedle, holdBytes, holdLamps, holdMs, type HoldTarget } from '@/lib/kombi/hold';
 import { probeId, type Actor, type Driving, type ProbeKind, type ProbeRecord, type Watching } from '@/lib/kombi/probe';
 import { runWatch, watchPlan, watchSources, type WatchPlan } from '@/lib/kombi/watch';
-import { CABLE_GONE, errorCode, isLineError, toHex } from '@/lib/kombi/lineError';
-import { isArduinoPort, webSerial, type PickedPort } from '@/lib/kombi/ports';
+import { isArduinoPort } from '@/lib/kombi/ports';
 import {
   eepromReadRange,
   lampKey,
@@ -78,6 +76,9 @@ export type ConnectFailure = { code: string; silence: LineSilence | null };
 const HEARTBEAT_MS = 2000;
 /** How often LIVE re-reads the inputs. */
 const LIVE_MS = 800;
+
+/** Codes after which the cable is gone, not merely a reply lost: the session ends. */
+const FATAL = new Set(['READ_FAILED', 'WRITE_FAILED', 'PORT_NOT_OPEN', 'NOT_CONNECTED']);
 
 const NO_COMMAND: Commanded = { needles: {}, lamps: null, outputs: null };
 
@@ -161,7 +162,7 @@ export function useKombiLink() {
 
       const s = sessionRef.current;
       if (s) {
-        const code = errorCode(failure);
+        const code = isDs2Error(failure) ? failure.code : failure instanceof Error ? failure.name : 'unknown';
         const message = failure instanceof Error ? failure.message : String(failure ?? '');
         const how: SessionEnd =
           end === 'failed'
@@ -169,7 +170,7 @@ export function useKombiLink() {
             : { kind: end, sessionEnded: ended };
         sessionRef.current = { ...s, end: how, endedAt: Date.now() };
       }
-      if (end === 'failed') setError(tc().linkLost(isLineError(failure) ? failure.code : String(failure)));
+      if (end === 'failed') setError(tc().linkLost(isDs2Error(failure) ? failure.code : String(failure)));
       setNotice(ended ? tc().sessionEnded : tc().sessionEndUnanswered);
       setPhase(link?.isConnected ? 'connected' : 'disconnected');
       bump();
@@ -184,10 +185,10 @@ export function useKombiLink() {
         setRun(id, { status: 'refused', reason: e.reason });
         return;
       }
-      const code = errorCode(e);
+      const code = isDs2Error(e) ? e.code : e instanceof Error ? e.name : 'unknown';
       const message = e instanceof Error ? e.message : String(e);
       setRun(id, { status: 'failed', code, message });
-      if (CABLE_GONE.has(code)) void finish('failed', e);
+      if (FATAL.has(code)) void finish('failed', e);
     },
     [finish, setRun],
   );
@@ -204,7 +205,7 @@ export function useKombiLink() {
       setError(null);
       setNotice(null);
       setConnectFailure(null);
-      let port: PickedPort;
+      let port: SerialPortLike;
       let requestPort: () => Promise<SerialPortLike>;
       if (mode === 'practice') {
         const sim = simulatedKombiPort(
@@ -213,7 +214,7 @@ export function useKombiLink() {
         simRef.current = sim.kombi;
         requestPort = sim.requestPort;
       } else {
-        const serial = webSerial();
+        const serial = getSerial();
         if (!serial) {
           setError(tc().noWebSerial);
           return;
@@ -232,7 +233,7 @@ export function useKombiLink() {
       }
 
       setPhase('connecting');
-      const link = new KombiLink(kombiCable(requestPort));
+      const link = new KombiLink(new WebSerialTransport({ requestPort }));
       try {
         const identity = await link.connect();
         linkRef.current = link;
@@ -276,7 +277,7 @@ export function useKombiLink() {
       } catch (e) {
         linkRef.current = null;
         setPhase('disconnected');
-        const code = isLineError(e) ? e.code : e instanceof Error ? e.message : String(e);
+        const code = isDs2Error(e) ? e.code : e instanceof Error ? e.message : String(e);
         // The link watched the IDENT that failed: the checks the panel lists depend on where it went quiet.
         const silence = link.lastSilence;
         setConnectFailure({ code, silence });
@@ -326,7 +327,7 @@ export function useKombiLink() {
 
   /* ---------------------------------- checks ---------------------------------- */
 
-  /** Runs one check. One at a time: the link would queue them anyway, the reader should see it. */
+  /** Runs one check. One at a time: the gate would serialise them anyway, the reader should see it. */
   const exclusive = useCallback(
     async (id: CheckId, work: (link: KombiLink) => Promise<void>) => {
       const link = linkRef.current;
@@ -405,7 +406,7 @@ export function useKombiLink() {
               await (id === 'gong' ? link.soundGong() : link.soundPiezo());
               itemResult(id, 'acknowledged', null);
             } catch (e) {
-              if (!(e instanceof KombiGateError)) itemResult(id, 'failed', isLineError(e) ? e.code : String(e));
+              if (!(e instanceof KombiGateError)) itemResult(id, 'failed', isDs2Error(e) ? e.code : String(e));
               throw e;
             }
           });
@@ -446,7 +447,7 @@ export function useKombiLink() {
           }
           itemResult(gauge, 'acknowledged', null);
         } catch (e) {
-          if (!(e instanceof KombiGateError)) itemResult(gauge, 'failed', isLineError(e) ? e.code : String(e));
+          if (!(e instanceof KombiGateError)) itemResult(gauge, 'failed', isDs2Error(e) ? e.code : String(e));
           throw e;
         }
       }),
@@ -492,7 +493,7 @@ export function useKombiLink() {
       }
       itemResult(key, 'acknowledged', null);
     } catch (e) {
-      if (!(e instanceof KombiGateError)) itemResult(key, 'failed', isLineError(e) ? e.code : String(e));
+      if (!(e instanceof KombiGateError)) itemResult(key, 'failed', isDs2Error(e) ? e.code : String(e));
       throw e;
     }
   }
@@ -549,10 +550,10 @@ export function useKombiLink() {
 
   /** A probe's failure as a record; the cable going is still the session's to end. */
   const probeFailed = (kind: ProbeKind, what: string, e: unknown): ProbeRecord => {
-    const code = errorCode(e);
+    const code = isDs2Error(e) ? e.code : e instanceof Error ? e.name : 'unknown';
     const message = e instanceof Error ? e.message : String(e);
     const refused = e instanceof KombiGateError ? e.reason : null;
-    if (CABLE_GONE.has(code)) void finish('failed', e);
+    if (FATAL.has(code)) void finish('failed', e);
     return keep({ ...nextProbe(), kind, ok: false, what, failure: { code, message, refused } });
   };
 
