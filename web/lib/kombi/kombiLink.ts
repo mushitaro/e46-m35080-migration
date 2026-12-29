@@ -151,6 +151,11 @@ const AS_IT_IS: OwnSteps = { clear: 'after-a-failure', settle: 'never', clearAtE
 /** STOP: how many 9Fs may stay without an answer, and how many go out in all. */
 const STOP_SILENT = 2;
 const STOP_SENDS = 8;
+/** At the most this many failed telegrams are reckoned with, or an hour without ignition would cost a STOP dozens of 9Fs. */
+const STOP_RECKONS = 3;
+
+/** A telegram can get through after a marker the cluster did not hear: by a later try the line was clear. */
+const MARKER_UNANSWERED: SentOutcome = { kind: 'failed', code: 'READ_TIMEOUT', message: 'no answer to the check in front of the next telegram' };
 
 /** How long a permit holds: until the telegram has had its turn behind what is on the wire and a marker. */
 const PERMIT_MS = 30_000;
@@ -174,6 +179,9 @@ export class KombiLink {
   private readonly log: SentRecord[] = [];
   /** The marker that is out, until it is known what came of it. */
   private marker: SentRecord | null = null;
+  private markerAnswered = false;
+  /** Telegrams that failed since the last session end: each may still be acknowledged, unknown to the link. */
+  private failedSince = 0;
   /** The cluster, with a marker for the telegrams whose answer is read. */
   private readonly peer: Peer;
   /** The same for the heartbeat: nobody reads its answer, so nothing is put in front of it. */
@@ -188,7 +196,11 @@ export class KombiLink {
       framing: ds2Framing,
       // A rest between telegrams was measured on the car from 0 to 40 ms and changed nothing.
       timing: { answerMs: this.timings.responseTimeoutMs, restMs: 0 },
-      judge: (asked, reply) => judge(asked, reply.body, (this.link?.openRequests(this.unmarked) ?? 0) > 0, this.identityBody),
+      judge: (asked, reply) => {
+        const verdict = judge(asked, reply.body, (this.link?.openRequests(this.unmarked) ?? 0) > 0, this.identityBody);
+        if (verdict === 'answer' && this.marker && toHex(this.marker.frame.subarray(2, -1)) === toHex(asked)) this.markerAnswered = true;
+        return verdict;
+      },
     };
     this.peer = { ...this.unmarked, marker: (open) => this.markBehind(open) };
   }
@@ -513,15 +525,16 @@ export class KombiLink {
         ? link.write(peer, body, permitWrite(peer, body, PERMIT_MS), { signal })
         : link.read(peer, body, { tries: attempts, signal, ...(beat ? { steps: AS_IT_IS } : {}) });
       const frame = frameOf(await answer.catch(refusal));
-      this.markerDone({ kind: 'acknowledged' });
+      this.markerDone(MARKER_UNANSWERED);
       record.outcome = outcomeOf(frame);
       return frame;
     } catch (e) {
       const error = this.explain(e, body);
       const outcome = failureOf(error);
       // Not sent: it was the marker in front of it that failed.
-      this.markerDone(e instanceof LinkError && e.outcome === 'not-sent' ? outcome : { kind: 'acknowledged' });
+      this.markerDone(e instanceof LinkError && e.outcome === 'not-sent' ? outcome : MARKER_UNANSWERED);
       record.outcome = outcome;
+      this.failedSince = Math.min(this.failedSince + 1, STOP_RECKONS);
       throw error;
     } finally {
       this.held = false;
@@ -548,7 +561,8 @@ export class KombiLink {
    *
    * An acknowledgement can be a late one, to a lamp or a heartbeat before the 9F. Each closes the oldest
    * telegram it fits and all before that, so another 9F is sent, while the cluster answers, until the
-   * first one is among those.
+   * first one is among those. A line that lost what we sent hides a telegram from Mate's books altogether,
+   * so each one that failed since the last session end takes one more acknowledged 9F.
    */
   private async endSession(): Promise<boolean> {
     const req = reads.endSession();
@@ -558,14 +572,20 @@ export class KombiLink {
     const record = this.record(req, verdict.kind, verdict.cls);
     const body = bodyOf(req);
     let silent = 0;
+    let acknowledged = 0;
     for (let sends = 1; sends <= STOP_SENDS && silent < STOP_SILENT; sends++) {
       try {
         const sent = await link.writeAtOnce(this.peer, body, permitWrite(this.peer, body, PERMIT_MS));
         const reply = sent.kind === 'answered' ? sent.body : sent.reply;
+        if (reply?.[0] === Ds2Status.ACKNOWLEDGE) acknowledged += 1;
         if (reply && (sent.kind === 'answered' || (reply[0] === Ds2Status.ACKNOWLEDGE && link.openRequests(this.peer) < sends))) {
           const frame = frameOf(reply);
-          record.outcome = outcomeOf(frame);
-          return frame.controlOrStatus === Ds2Status.ACKNOWLEDGE;
+          const ended = frame.controlOrStatus === Ds2Status.ACKNOWLEDGE;
+          if (!ended || acknowledged > this.failedSince) {
+            record.outcome = outcomeOf(frame);
+            if (ended) this.failedSince = 0;
+            return ended;
+          }
         }
         record.outcome = failureOf(new Ds2Error('READ_TIMEOUT', sent.kind === 'left' ? sent.message : '', { kind: 'timeout' }));
         if (reply) continue;
@@ -588,17 +608,19 @@ export class KombiLink {
   /** Mate asks for a marker right before it sends it, so this is where it gets its line in the log. */
   private markBehind(open: readonly Uint8Array[]): Uint8Array | null {
     // One is still out from the try before: that one was not answered.
-    this.markerDone({ kind: 'failed', code: 'READ_TIMEOUT', message: 'no answer to the check in front of the next telegram' });
+    this.markerDone(MARKER_UNANSWERED);
     const req = markerFor(open, this.ctx.variant, this.identityBody);
     if (!req) return null;
     const verdict = mayRun(req, this.ctx);
     if (!verdict.ok) return null;
     this.marker = this.record(req, verdict.kind, verdict.cls);
+    this.markerAnswered = false;
     return bodyOf(req);
   }
 
-  private markerDone(outcome: SentOutcome): void {
-    if (this.marker) this.marker.outcome = outcome;
+  /** Closes the marker's line in the log: acknowledged when its own answer came, else `otherwise`. */
+  private markerDone(otherwise: SentOutcome): void {
+    if (this.marker) this.marker.outcome = this.markerAnswered ? { kind: 'acknowledged' } : otherwise;
     this.marker = null;
   }
 

@@ -206,6 +206,14 @@ describe('failures', () => {
     ]);
   });
 
+  it('after a failure, one acknowledged 9F is not enough: it may be the failed telegram that was acknowledged', async () => {
+    const { link, port } = await bench({ variant: 'KOMBI46' }, [{ kind: 'respond' }, { kind: 'silent' }]);
+    expect(await link.keepAlive()).toBe(false);
+    expect(await link.stop()).toBe(true);
+    expect(controlsOf(port.trace)).toEqual([0x00, 0x9e, 0x9f, 0x9f]);
+    await link.disconnect();
+  });
+
   it('STOP pressed while a read hangs still sends 9F, and nothing else after it was pressed', async () => {
     // Everything but 9F is lost from here on: the read in front of STOP would be sent three times.
     const { link, port, kombi } = await bench({ variant: 'KOMBI46' }, [{ kind: 'respond' }, { kind: 'respond' }, { kind: 'silent' }]);
