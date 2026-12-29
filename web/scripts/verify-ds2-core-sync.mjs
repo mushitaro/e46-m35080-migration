@@ -114,7 +114,7 @@ if (UPDATE) {
     cpSync(join(UPSTREAM, f), join(VENDORED, f));
   }
   const manifest = {
-    // The other copies keep their entries: scripts/verify-vehicle-link-sync.mjs writes to the same file.
+    // The other copies keep their entries: scripts/verify-mate-sync.mjs writes to the same file.
     ...readManifest(),
     'ds2-core': {
       upstream: 'E46M3 /// MONITORING, packages/ds2-core',

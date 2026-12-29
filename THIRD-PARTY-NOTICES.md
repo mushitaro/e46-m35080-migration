@@ -74,7 +74,7 @@ bench. It is copied, never edited: `web/packages/VENDOR.json` records the upstre
 hash of every file, and `web/scripts/verify-ds2-core-sync.mjs` (run by `npm run test`) fails when
 the copy and the record disagree.
 
-`web/packages/vehicle-link/` is a copy of the `tsunagi-vehicle-link` repository (MIT, the same
+`web/packages/mate/` is a copy of the `mate-tsunagi` repository (MIT, the same
 author): the USB cable, without any protocol. Its `PROVENANCE.md` says where each file and each
 number comes from.
 

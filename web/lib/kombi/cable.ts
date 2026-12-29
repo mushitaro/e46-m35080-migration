@@ -1,5 +1,5 @@
 /**
- * The K+DCAN cable TEST talks through: @tsunagi/vehicle-link behind the contract ds2-core's link
+ * The K+DCAN cable TEST talks through: @tsunagi/mate behind the contract ds2-core's link
  * calls.
  *
  * The cable knows neither DS2 nor its error codes. Both are added here, because kombiLink, the
@@ -13,7 +13,7 @@ import {
   type CablePort,
   type LineSettings,
   type SerialPortLike,
-} from '@tsunagi/vehicle-link';
+} from '@tsunagi/mate';
 
 /**
  * DS2 uses even parity: with 8N1 every byte that has an even number of set bits is a framing error.

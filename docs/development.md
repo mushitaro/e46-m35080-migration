@@ -34,14 +34,14 @@ web/                      Next.js 16 + React 19 + Tailwind v4 PWA
   lib/copy                chrome words (one language), and JA/EN prose per surface
   lib/sync                SYNC, the error records, the one way to the API (owner-sync.ts is a kit copy)
   packages/ds2-core       the DS2 core, vendored from E46M3 /// MONITORING (VENDOR.json pins it)
-  packages/vehicle-link   the K+DCAN cable, vendored from tsunagi-vehicle-link (VENDOR.json pins it)
+  packages/mate           the K+DCAN cable, vendored from mate-tsunagi (VENDOR.json pins it)
   components              ///M UI: wiring and bench diagrams, guides, hex view, panels
   functions               the preview's owner gate (_owner-gate/ is a kit copy) and /api:
                           sessions (SYNC), diagnostics (error records), ref (reference data),
                           bridge (the assistant's ticket and socket)
   migrations              the preview's D1 tables
   scripts                 build-id · brand-preview · gen-sw · verify-export · deploy ·
-                          verify-deploy · gate-verify · verify-ds2-core-sync · verify-vehicle-link-sync ·
+                          verify-deploy · gate-verify · verify-ds2-core-sync · verify-mate-sync ·
                           upload-refdata · sync-aliexpress (BOM → links)
   data                    parts.json and bench-parts.json (the BOMs) · aliexpress.json
   test                    domain, codec, device simulators, workflow, hubs, coding, TEST

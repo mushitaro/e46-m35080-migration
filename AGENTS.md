@@ -66,7 +66,7 @@ DS2 越しに机上で確かめる（TEST）。同じ机上で、症状から基
 `web/` で、この順に：
 
 ```
-npm run test        # check_ui_tokens → check-bmw-data → verify-ds2-core-sync → verify-vehicle-link-sync → vitest
+npm run test        # check_ui_tokens → check-bmw-data → verify-ds2-core-sync → verify-mate-sync → vitest
 npm run typecheck   # app と functions/
 npm run build       # 出力をパイプに通さない（終了コードが grep のものになる）
 ```
@@ -80,8 +80,8 @@ npm run build       # 出力をパイプに通さない（終了コードが gre
 
 ## vendoring と参照データ
 
-- `web/packages/vehicle-link/` は `mushitaro/tsunagi-vehicle-link`（ブラウザとケーブルの接続だけ）の写し。照合は
-  `scripts/verify-vehicle-link-sync.mjs`（`npm run test` の中）。ここで編集しない。向こうを直して `--update <clone>`。
+- `web/packages/mate/` は `mushitaro/mate-tsunagi`（ブラウザとケーブルの接続だけ）の写し。照合は
+  `scripts/verify-mate-sync.mjs`（`npm run test` の中）。ここで編集しない。向こうを直して `--update <clone>`。
   K+DCAN はこれを通り、DS2 の回線の設定とエラーの番号は `web/lib/kombi/cable.ts` が付ける。UNO はまだ
   `web/lib/transport/webSerialTransport.ts`（チップに書く道なので、実機で試すまで替えない）。
 - `web/packages/ds2-core/` は E46M3 /// MONITORING の `packages/ds2-core`（コミット `2468cf2e`）をバイト単位で写したもの。`web/packages/VENDOR.json` の sha256 と `scripts/verify-ds2-core-sync.mjs`（`npm run test` の中）が照合する。ここで編集しない。上流を直して写し直す。
