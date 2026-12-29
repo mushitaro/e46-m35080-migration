@@ -111,7 +111,7 @@ names, no factory images. They are BMW's, and not ours to publish.
 
 What IS here are facts about the wire, each with a comment saying where it was read: the DS2
 control bytes, argument positions and scaling TEST sends to the cluster, which bits of a lamp
-byte exist, and the range rule that tells KOMBI46 from KOMBI46R (`web/lib/kombi/`) — and, as
+byte exist, and the rule that tells the three clusters TEST speaks to apart (`web/lib/kombi/`) — and, as
 code, the record format of NCS Expert's files (`tools/refdata/cabd.py`), whose tests use
 invented names.
 

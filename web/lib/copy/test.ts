@@ -120,12 +120,12 @@ const JA = {
   benchStatement: 'このメータは車から外してあり、机の上の電源につないでいる',
   benchWhy: 'チェックするまで、この下の針・ランプ・音を動かす要求は送りません。',
   variantUnknown:
-    'IDENT の診断インデックスが KOMBI46 / 46R / KOMBIR40 のどれにも当たりません。共通の読み出しだけを送ります。',
-  /** Under IDENT's bytes when no variant came of them: the ranges, so the reader can see why. */
+    'IDENT の応答が KOMBI46 / 46R / KOMBIR40 のどれにも当たりません。共通の読み出しだけを送ります。',
+  /** Under IDENT's bytes when no variant came of them: the rule (kombi/variant.ts), so the reader can see why. */
   variantWhy: (diag: string | null) =>
     diag === null
       ? 'IDENT の応答を読めないため、メータの種類が決まりません。針・ランプ・入力・EEPROM は送りません。上のバイト列を知らせてください。'
-      : `診断インデックス ${diag} は KOMBI46（0x30–0x35）・KOMBI46R（0x36–0x40）・KOMBIR40（0x50–0x54）のどれにも入りません。針・ランプ・入力・EEPROM は送りません。上のバイト列を知らせてください。`,
+      : `診断インデックス ${diag} と部品番号の組が、KOMBI46（48–53）・KOMBI46R（54–64）・KOMBIR40（80–84 か 01–02 で、部品番号の欄が D で始まる）のどれにも当たりません。針・ランプ・入力・EEPROM は送りません。上のバイト列を知らせてください。`,
 
   check: {
     vin: 'メータが持つ VIN を読みます。',
@@ -206,11 +206,11 @@ const EN: typeof JA = {
   benchStatement: 'This cluster is out of the car, powered on the bench',
   benchWhy: 'Until this is ticked, nothing below that moves a needle, lights a lamp or makes a sound is sent.',
   variantUnknown:
-    "IDENT's diagnosis index is in none of the KOMBI46, 46R and KOMBIR40 ranges. Only the shared reads are sent.",
+    "IDENT's reply is none of KOMBI46, 46R and KOMBIR40. Only the shared reads are sent.",
   variantWhy: (diag: string | null) =>
     diag === null
       ? "IDENT's reply could not be read, so the cluster is not named: no needle, lamp, input or EEPROM telegram is sent. Send the bytes above."
-      : `Diagnosis index ${diag} is in none of KOMBI46 (0x30-0x35), KOMBI46R (0x36-0x40) and KOMBIR40 (0x50-0x54): no needle, lamp, input or EEPROM telegram is sent. Send the bytes above.`,
+      : `Diagnosis index ${diag} and the part number are none of KOMBI46 (48-53), KOMBI46R (54-64) and KOMBIR40 (80-84 or 01-02, with a part-number field that starts with D): no needle, lamp, input or EEPROM telegram is sent. Send the bytes above.`,
 
   check: {
     vin: "Read the cluster's VIN.",

@@ -38,7 +38,7 @@ export type Ident = {
   partNumber: string | null;
   hardware: number;
   codingIndex: number;
-  /** The byte variant.ts decides the variant from. */
+  /** The raw byte. variant.ts reads it as two digits, and decides the variant from it and the part number's first nibble. */
   diagIndex: number;
   /** From here on, each is null when the reply stops before it (or, for the date, is not BCD). */
   busIndex: number | null;
@@ -52,7 +52,7 @@ export type Ident = {
 };
 
 /**
- * Through the diagnosis index: the one field the variant - and with it every drive the gate lets
+ * Through the diagnosis index: the last byte the variant - and with it every drive the gate lets
  * through - depends on. The first real cluster answered IDENT and got nothing done, because this
  * decoder asked for all twelve bytes and a BCD part number before it would name the variant.
  */
