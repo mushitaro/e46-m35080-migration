@@ -214,10 +214,12 @@ settles, in this order:
 
 1. The X11175 pin numbers above (then `verified` becomes true in `clusterBench.ts`).
 2. IDENT: the diagnosis index, and so the variant the app names. The first cluster on the bench
-   (2026-09-26) answered 0x54, which D_0080.grp gives to KOMBIR40 - not to either E46 SGBD - and a
-   part-number field that is not BCD. TEST speaks KOMBIR40's telegrams to it: four
-   needles, seven lamp bytes, and the KOMBI46-shaped EEPROM and input reads; no gong, piezo or
-   output port.
+   (2026-09-26) answered 54 and a part-number field that is not BCD. The app used to call that a
+   KOMBIR40, by misreading D_0080.grp; it is not one. By the file's rule, 54 is a KOMBI46R, unless
+   the part-number field starts with D, and then it is none of the three and TEST only does the
+   shared reads. Which of the two this cluster is, is settled by the first byte of its IDENT.
+   What its lamps and needles did before this was fixed (2026-12-29) says nothing: the telegrams
+   were another cluster's.
 3. Which chip field the cluster reports as its VIN — the coded field at 0x07A, or the ASCII one.
 4. The mileage the cluster reports, against the chip's counter.
 5. The needles, the lamps (each bit against the lamp that lit) and the gong.

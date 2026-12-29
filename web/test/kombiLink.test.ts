@@ -53,7 +53,7 @@ describe.each(KOMBI_VARIANTS)('%s on the bench', (variant) => {
   it('connects, names its variant from IDENT, and reads', async () => {
     const { link, identity, kombi } = await bench({ variant });
     expect(identity.variant).toBe(variant);
-    expect(identity.ident).toMatchObject({ ok: true, value: { partNumber: '6999999' } });
+    expect(identity.ident).toMatchObject({ ok: true, value: { partNumber: variant === 'KOMBIR40' ? null : '6999999' } });
 
     expect(await link.readVin()).toEqual({ ok: true, value: 'CD67890' });
     expect(await link.readOdometer()).toEqual({ ok: true, value: 123_456 });
@@ -260,7 +260,7 @@ describe('failures', () => {
     expect(silenceOf(new Error('x'), after)).toBeNull();
   });
 
-  it('an index outside both ranges leaves the variant unknown: shared reads only', async () => {
+  it('an index outside every range leaves the variant unknown: shared reads only', async () => {
     const { link, identity, port } = await bench({ variant: 'KOMBI46', diagIndex: 0x99 });
     expect(identity.variant).toBeNull();
     expect(await link.readVin()).toMatchObject({ ok: true });

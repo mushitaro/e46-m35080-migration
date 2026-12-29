@@ -136,7 +136,7 @@ export function TestChecks({
           <>
             <Row label={CHROME.test.part}>{s.ident.value.partNumber ?? '—'}</Row>
             <Row label={CHROME.test.variant}>{variant ?? CHROME.test.unknown}</Row>
-            <Row label={CHROME.test.diag}>{`0x${s.ident.value.diagIndex.toString(16).toUpperCase().padStart(2, '0')}`}</Row>
+            <Row label={CHROME.test.diag}>{s.ident.value.diagIndex.toString(16).toUpperCase().padStart(2, '0')}</Row>
           </>
         ) : s?.ident && !s.ident.ok ? (
           <span className="text-red-400">{c.unreadable(s.ident.reason, s.ident.got)}</span>
@@ -147,7 +147,7 @@ export function TestChecks({
         {s?.identReply && <Row label="IDENT">{s.identReply}</Row>}
         {s && !variant && (
           <p className="whitespace-normal font-sans text-[10px] leading-snug text-amber-400">
-            {c.variantWhy(s.ident?.ok ? `0x${s.ident.value.diagIndex.toString(16).toUpperCase().padStart(2, '0')}` : null)}
+            {c.variantWhy(s.ident?.ok ? s.ident.value.diagIndex.toString(16).toUpperCase().padStart(2, '0') : null)}
           </p>
         )}
       </div>

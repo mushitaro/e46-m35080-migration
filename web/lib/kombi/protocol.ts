@@ -28,10 +28,10 @@ export const KOMBI_ADDRESS = 0x80;
 
 /**
  * The clusters this tool speaks to, by the SGBD that speaks for each (variant.ts decides which one
- * this is). KOMBI46 and KOMBI46R are the E46 clusters. KOMBIR40 is the SGBD D_0080.grp names for
- * diagnosis index 0x50-0x54 - and what the first real cluster on the
- * bench answered as, from a car whose chip reads as an E46's. Its telegrams below were taken from
- * the SGBD run in EDIABAS simulation (what each job sends), not read off its bytecode.
+ * this is). KOMBI46 and KOMBI46R are the E46 clusters. KOMBIR40 is another cluster at the same
+ * address, told apart by its part number as well as its diagnosis index. Its telegrams below were
+ * taken from the SGBD run in EDIABAS simulation (what each job sends), not read off its bytecode.
+ * No real cluster has been named one by BMW's rule yet.
  */
 export const KOMBI_VARIANTS = ['KOMBI46', 'KOMBI46R', 'KOMBIR40'] as const;
 export type KombiVariant = (typeof KOMBI_VARIANTS)[number];

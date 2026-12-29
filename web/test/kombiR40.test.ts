@@ -7,25 +7,16 @@ import { KombiLink } from '@/lib/kombi/kombiLink';
 import { gaugesFor, lampBits, type KombiRequest } from '@/lib/kombi/protocol';
 import { mayRun, type GateContext } from '@/lib/kombi/runGate';
 import { simulatedKombiPort } from '@/lib/kombi/simulatedKombi';
-import { variantOf } from '@/lib/kombi/variant';
 import { lateImage } from './support/lateImage';
 
 /**
- * KOMBIR40: what D_0080.grp names diagnosis index 0x50-0x54, and what the first cluster on the
- * bench answered as (0x54). Each telegram is held to the bytes the KOMBIR40 SGBD sent when its job
+ * KOMBIR40: which IDENT names one is in kombiVariant.test.ts. Each telegram is held to the bytes the KOMBIR40 SGBD sent when its job
  * ran in EDIABAS simulation - address, length and checksum aside, which are the link's.
  */
 
 const bytes = (r: KombiRequest) => [r.control, ...r.payload];
 
 describe('KOMBIR40', () => {
-  it('is what D_0080.grp names 0x50-0x54, the bench cluster 0x54 among them', () => {
-    expect(variantOf(0x50)).toBe('KOMBIR40');
-    expect(variantOf(0x54)).toBe('KOMBIR40');
-    expect(variantOf(0x4f)).toBeNull();
-    expect(variantOf(0x55)).toBeNull();
-  });
-
   it('sends what its SGBD sends', () => {
     // Needles: speed 10 and 50, rpm 50, fuel 50, coolant 90.
     expect(bytes(drives.setNeedle('KOMBIR40', 'speed', 10))).toEqual([0x0c, 0x0a, 0x01, 0x40]);
@@ -67,9 +58,9 @@ describe('KOMBIR40', () => {
     expect(checksFor('KOMBIR40')).toEqual(['vin', 'odometer', 'faults', 'inputs', 'eeprom', 'needles', 'lamps', 'release']);
   });
 
-  it('is named at CONNECT from an IDENT like the bench cluster sent, and reads its EEPROM', async () => {
+  it('is named at CONNECT from its IDENT, and reads its EEPROM', async () => {
     const chip = lateImage();
-    const { kombi, requestPort } = simulatedKombiPort({ variant: 'KOMBIR40', chip, diagIndex: 0x54 });
+    const { kombi, requestPort } = simulatedKombiPort({ variant: 'KOMBIR40', chip });
     const link = new KombiLink(new WebSerialTransport({ requestPort }));
     const identity = await link.connect();
     expect(identity.variant).toBe('KOMBIR40');

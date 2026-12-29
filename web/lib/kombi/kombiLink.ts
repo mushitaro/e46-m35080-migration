@@ -247,7 +247,8 @@ export class KombiLink {
   async identify(): Promise<Identity> {
     const frame = await this.send(reads.readIdent(), 3);
     const ident = decodeIdent(frame.payload);
-    const variant = ident.ok ? variantOf(ident.value.diagIndex) : null;
+    // Only a positive answer names a cluster, as in the group file.
+    const variant = frame.controlOrStatus === Ds2Status.ACKNOWLEDGE ? variantOf(frame.payload) : null;
     this.ctx = { ...this.ctx, variant };
     this.identity = { ident, variant, reply: Uint8Array.from(frame.payload) };
     return this.identity;

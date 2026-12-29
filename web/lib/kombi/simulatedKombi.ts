@@ -54,7 +54,7 @@ export type SimulatedKombiOptions = {
   variant: KombiVariant;
   /** The chip inside it: 1024 bytes, the image the reads answer from. */
   chip: Uint8Array;
-  /** IDENT's diagnosis index. Defaults to the bottom of the variant's range. */
+  /** IDENT's diagnosis index, the raw byte. Defaults to the bottom of the variant's range. */
   diagIndex?: number;
   /** The raw fault-memory reply. Defaults to none. */
   faults?: Uint8Array;
@@ -120,6 +120,10 @@ const NOT_IMPLEMENTED: Reply = { status: Ds2Status.PARAMETER_ERROR };
 
 /** Made-up IDENT fields: plainly not a real part. */
 const IDENT_PART = [0x06, 0x99, 0x99, 0x99];
+/** The same for a variant whose part-number field starts with D. */
+const IDENT_PART_D = [0xd0, 0x99, 0x99, 0x99];
+/** 54 as the byte 0x54: how IDENT carries its numbers. */
+const twoDigits = (n: number) => (Math.floor(n / 10) << 4) | n % 10;
 
 export class SimulatedKombi {
   readonly variant: KombiVariant;
@@ -133,6 +137,7 @@ export class SimulatedKombi {
   outputs: number | null = null;
   private readonly chip: Uint8Array;
   private readonly diagIndex: number;
+  private readonly part: readonly number[];
   private readonly faults: Uint8Array;
   private readonly inputs: Readonly<Record<number, number>>;
   private readonly analog: Uint8Array;
@@ -151,7 +156,9 @@ export class SimulatedKombi {
   constructor(options: SimulatedKombiOptions) {
     this.variant = options.variant;
     this.chip = Uint8Array.from(options.chip);
-    this.diagIndex = options.diagIndex ?? VARIANT_RANGES.find((r) => r.variant === options.variant)!.lo;
+    const range = VARIANT_RANGES.find((r) => r.variant === options.variant)!;
+    this.diagIndex = options.diagIndex ?? twoDigits(range.lo);
+    this.part = range.partStartsWithD ? IDENT_PART_D : IDENT_PART;
     this.faults = options.faults ?? new Uint8Array(0);
     this.inputs = options.inputs ?? {};
     this.analog = options.analog ?? ANALOG_STEADY;
@@ -248,7 +255,7 @@ export class SimulatedKombi {
   private identPayload(): Uint8Array {
     // part number (4 BCD), hardware, coding index, diagnosis index, bus index, week, year,
     // supplier, software, CAN index, change index
-    return Uint8Array.from([...IDENT_PART, 0x01, 0x05, this.diagIndex, 0x01, 0x12, 0x01, 0x00, 0x10, 0x00, 0x00]);
+    return Uint8Array.from([...this.part, 0x01, 0x05, this.diagIndex, 0x01, 0x12, 0x01, 0x00, 0x10, 0x00, 0x00]);
   }
 
   /** Byte 0 is not read by the SGBD; then the five bytes of the coded field, whatever they hold. */
