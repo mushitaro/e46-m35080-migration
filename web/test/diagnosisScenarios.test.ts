@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { WebSerialTransport } from '@tsunagi/ds2-core';
+import { kombiCable } from '@/lib/kombi/cable';
 import { assess, type Suggestion } from '@/lib/diagnosis/assess';
 import { append, newCase, type Case, type EntryBody, type Symptom, type Where } from '@/lib/diagnosis/case';
 import { nextStep, playbookFor, type StepId } from '@/lib/diagnosis/playbooks';
@@ -51,7 +51,7 @@ class Bench {
 
   static async open(variant: KombiVariant, fault: SimulatedFault | null, symptom: Symptom, where: Where, subject: string | null) {
     const sim = simulatedKombiPort({ variant, chip: lateImage({ codedVin: 'CD67890', km: 123_456 }), ...(fault ? { fault } : {}) });
-    const link = new KombiLink(new WebSerialTransport({ requestPort: sim.requestPort }), { timings: FAST });
+    const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
     opened.push(link);
     await link.connect();
     link.setBenchConfirmed(true);

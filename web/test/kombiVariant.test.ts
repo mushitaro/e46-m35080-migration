@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WebSerialTransport } from '@tsunagi/ds2-core';
+import { kombiCable } from '@/lib/kombi/cable';
 import { KombiLink } from '@/lib/kombi/kombiLink';
 import { simulatedKombiPort } from '@/lib/kombi/simulatedKombi';
 import { indexNumber, variantOf } from '@/lib/kombi/variant';
@@ -77,7 +77,7 @@ describe('the variant an IDENT reply names', () => {
 describe('CONNECT', () => {
   const connect = async (variant: KombiVariant, diagIndex: number) => {
     const { kombi, requestPort } = simulatedKombiPort({ variant, chip: lateImage(), diagIndex });
-    const link = new KombiLink(new WebSerialTransport({ requestPort }));
+    const link = new KombiLink(kombiCable(requestPort));
     return { kombi, link, identity: await link.connect() };
   };
 

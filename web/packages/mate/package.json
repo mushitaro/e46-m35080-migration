@@ -1,0 +1,25 @@
+{
+  "name": "@tsunagi/mate",
+  "version": "0.8.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Reaches a USB cable from a browser (Web Serial on a computer, WebUSB with an FTDI chip on Android) and carries one exchange at a time over it. It does not know what the bytes mean.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./writeRun": "./src/writeRun.ts"
+  },
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "check:boundary": "node scripts/check-boundary.mjs",
+    "typecheck": "tsc && tsc -p bench",
+    "test": "npm run check:boundary && vitest run",
+    "measure": "MATE_REPORT=docs/measurements.json vitest run bench --no-file-parallelism"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5",
+    "vitest": "^3"
+  }
+}

@@ -29,6 +29,9 @@
       ],
       "@tsunagi/ds2-core": [
         "./packages/ds2-core/src/index.ts"
+      ],
+      "@tsunagi/mate": [
+        "./packages/mate/src/index.ts"
       ]
     }
   },

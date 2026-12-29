@@ -1,6 +1,7 @@
 node_modules/
 .next/
 out/
+e2e-report/
 dist/
 *.log
 .DS_Store

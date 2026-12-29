@@ -66,8 +66,9 @@ DS2 越しに机上で確かめる（TEST）。同じ机上で、症状から基
 `web/` で、この順に：
 
 ```
-npm run test        # check_ui_tokens → check-bmw-data → verify-ds2-core-sync → vitest
+npm run test        # check_ui_tokens → check-bmw-data → verify-ds2-core-sync → verify-mate-sync → vitest
 npm run typecheck   # app と functions/
+npm run e2e         # build:preview の後。画面のボタンから、値が画面に戻るまで（模擬のメーター。Playwright が要る）
 npm run build       # 出力をパイプに通さない（終了コードが grep のものになる）
 ```
 
@@ -81,6 +82,7 @@ npm run build       # 出力をパイプに通さない（終了コードが gre
 ## vendoring と参照データ
 
 - `web/packages/ds2-core/` は E46M3 /// MONITORING の `packages/ds2-core`（コミット `2468cf2e`）をバイト単位で写したもの。`web/packages/VENDOR.json` の sha256 と `scripts/verify-ds2-core-sync.mjs`（`npm run test` の中）が照合する。ここで編集しない。上流を直して写し直す。
+- `web/packages/mate/` は TSUNAGI///Mate の写し（`web/packages/mate.vendor.json`、`scripts/verify-mate-sync.mjs`。写し直しは `--update <clone>`）。ここで編集しない。メーターのこと（枠、答えの見分け、目印）は `web/lib/kombi/kombiPeer.ts` が外から渡し、Mate に入れない。待ち時間と聞き直しの回数は `kombiLink.ts` が渡す。電文を送る直前に `mayRun` を聞く。**9F の後には、目印も含めて何も送らない。**
 - **NCS / SGBD 由来のデータ（コーディング定義・ランプや入力の名前）は repo にもビルドにも入れない**（`THIRD-PARTY-NOTICES.md` 3.3）。生成は `tools/refdata/gen_refdata.py`（入力は環境変数、出力は repo の外の `REFDATA_OUT`）、配信は R2 `m35080-refdata` → `/api/ref/<name>`（サインインした持ち主だけ、`private, no-store`）、アプリではメモリ上だけ。訳語は非公開の data repo（`E46M3-Monitoring-data/terms/m35080/`）。
 - テストは合成データだけ（`web/test/support/codingDoc.ts` など）。実チップと実定義での照合は環境変数（`NCS_REFDATA` / `M35080_DUMPS`）があるときだけ走り、集計値だけを出す。実ダンプや定義の中身をツールに出力させない。
 - コードが NCS のキーワードを名前で引くのは、構造上の鍵（コーディングインデックスなど）に限る。定義の中身（項目・選択肢・ブロックの名前）はコミットしない。
