@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { Ds2Error, Ds2Status, WebSerialTransport, buildDs2Frame, isDs2Error, parseDs2Frame, type ExchangeBehavior, type TraceEntry } from '@tsunagi/ds2-core';
-import { KombiGateError, KombiLink, silenceOf } from '@/lib/kombi/kombiLink';
+import { Ds2Error, Ds2Status, buildDs2Frame, isDs2Error, parseDs2Frame, type ExchangeBehavior, type TraceEntry } from '@tsunagi/ds2-core';
+import { LinkError, type LinkErrorCode, type Returned } from '@tsunagi/mate';
+import { kombiCable } from '@/lib/kombi/cable';
+import { KombiGateError, KombiLink, REST_MS, silenceOf } from '@/lib/kombi/kombiLink';
 import { GAUGE_IDS, KOMBI_VARIANTS, lampBits, wordToByteAddress, type KombiVariant } from '@/lib/kombi/protocol';
 import {
   PRACTICE_DIFFERING_WORD,
@@ -12,7 +14,7 @@ import {
 import { lateImage } from './support/lateImage';
 
 /**
- * The REAL WebSerialTransport and Ds2Link, driven through KombiLink, against a simulated cluster
+ * The REAL cable and link, driven through KombiLink, against a simulated cluster
  * (tsunagi-m-link section 24). Assertions are on what reached the device - its own trace - as
  * well as on what the link reports.
  */
@@ -31,7 +33,7 @@ function chip(): Uint8Array {
 
 async function bench(options: Partial<SimulatedKombiOptions> & { variant: KombiVariant }, script: ExchangeBehavior[] = []) {
   const sim = simulatedKombiPort({ chip: chip(), ...options }, script);
-  const link = new KombiLink(new WebSerialTransport({ requestPort: sim.requestPort }), { timings: FAST });
+  const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
   opened.push(link);
   const identity = await link.connect();
   return { ...sim, link, identity };
@@ -204,6 +206,14 @@ describe('failures', () => {
     ]);
   });
 
+  it('after a failure, one acknowledged 9F is not enough: it may be the failed telegram that was acknowledged', async () => {
+    const { link, port } = await bench({ variant: 'KOMBI46' }, [{ kind: 'respond' }, { kind: 'silent' }]);
+    expect(await link.keepAlive()).toBe(false);
+    expect(await link.stop()).toBe(true);
+    expect(controlsOf(port.trace)).toEqual([0x00, 0x9e, 0x9f, 0x9f]);
+    await link.disconnect();
+  });
+
   it('STOP pressed while a read hangs still sends 9F, and nothing else after it was pressed', async () => {
     // Everything but 9F is lost from here on: the read in front of STOP would be sent three times.
     const { link, port, kombi } = await bench({ variant: 'KOMBI46' }, [{ kind: 'respond' }, { kind: 'respond' }, { kind: 'silent' }]);
@@ -211,7 +221,7 @@ describe('failures', () => {
     await link.showLamp(1, 0);
     const read = link.readVin();
     const refused = expect(read).rejects.toMatchObject({ code: 'NOT_SENT' });
-    await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setTimeout(r, REST_MS + 20));
     const click = expect(link.showLamp(1, 1)).rejects.toMatchObject({ code: 'GATE_HELD' });
     expect(await link.stop()).toBe(true);
     await Promise.all([refused, click]);
@@ -242,7 +252,7 @@ describe('failures', () => {
 
   it('a cluster that never answers IDENT is not connected', async () => {
     const sim = simulatedKombiPort({ variant: 'KOMBI46', chip: chip() }, [{ kind: 'dead' }, { kind: 'dead' }, { kind: 'dead' }]);
-    const link = new KombiLink(new WebSerialTransport({ requestPort: sim.requestPort }), { timings: FAST });
+    const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
     await expect(link.connect()).rejects.toBeDefined();
     expect(link.isConnected).toBe(false);
     await expect(link.readVin()).rejects.toMatchObject({ code: 'NOT_CONNECTED' });
@@ -251,7 +261,7 @@ describe('failures', () => {
   it('says where IDENT went quiet: no echo at all is the cable, an echo and then nothing is the cluster', async () => {
     const quiet = async (kind: 'dead' | 'silent') => {
       const sim = simulatedKombiPort({ variant: 'KOMBI46', chip: chip() }, [{ kind }, { kind }, { kind }]);
-      const link = new KombiLink(new WebSerialTransport({ requestPort: sim.requestPort }), { timings: FAST });
+      const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
       await expect(link.connect()).rejects.toMatchObject({ code: 'READ_TIMEOUT' });
       return { silence: link.lastSilence, outcome: link.sent.at(-1)?.outcome };
     };
@@ -262,21 +272,16 @@ describe('failures', () => {
   });
 
   it('classifies a timeout by what the exchange had seen, and nothing else', () => {
-    const timeout = (received: number) =>
-      new Ds2Error('READ_TIMEOUT', `Timed out waiting for 4 byte(s) (received ${received})`, {
-        kind: 'timeout',
-        detail: { expected: 4, received, timeoutMs: 120 },
-      });
-    const before = { echoed: false, heardAfterEcho: false };
-    const after = { echoed: true, heardAfterEcho: false };
-    expect(silenceOf(timeout(0), before)).toBe('no-echo');
-    expect(silenceOf(timeout(2), before)).toBe('partial-echo');
-    expect(silenceOf(timeout(0), after)).toBe('no-answer');
-    expect(silenceOf(timeout(1), after)).toBe('cut-short');
-    expect(silenceOf(timeout(0), { echoed: true, heardAfterEcho: true })).toBe('cut-short');
-    // Not a timeout: an echo that came back wrong classifies itself in ds2-core.
-    expect(silenceOf(new Ds2Error('ECHO_MISMATCH', 'x', { kind: 'electrical' }), before)).toBeNull();
-    expect(silenceOf(new Error('x'), after)).toBeNull();
+    const silence = (code: LinkErrorCode, returned?: Returned) =>
+      silenceOf(new Ds2Error('READ_TIMEOUT', 'x', { kind: 'timeout', cause: new LinkError(code, 'x', { returned }) }));
+    expect(silence('not-returned', 'nothing')).toBe('no-echo');
+    expect(silence('not-returned', 'part')).toBe('partial-echo');
+    expect(silence('no-answer')).toBe('no-answer');
+    expect(silence('cut-short')).toBe('cut-short');
+    // Not a silence: what came was wrong, and says so by its code.
+    expect(silence('not-returned', 'other')).toBeNull();
+    expect(silence('broken-answer')).toBeNull();
+    expect(silenceOf(new Error('x'))).toBeNull();
   });
 
   it('an index outside every range leaves the variant unknown: shared reads only', async () => {
@@ -324,7 +329,7 @@ async function inOrder(at: number, lateMs: number) {
     close: async () => {},
     setSignals: async () => {},
   };
-  const link = new KombiLink(new WebSerialTransport({ requestPort: async () => port as never }), { timings: FAST });
+  const link = new KombiLink(kombiCable(async () => port as never), { timings: FAST });
   opened.push(link);
   await link.connect();
   return { link, controls };
@@ -360,15 +365,21 @@ describe('an answer that comes after the link gave up on it', () => {
     const { link, controls } = await inOrder(1, 3000);
     await expect(link.readVin()).rejects.toMatchObject({ code: 'READ_TIMEOUT' });
     await expect(link.readOdometer()).rejects.toMatchObject({ code: 'READ_TIMEOUT' });
-    // Three short reads, and the odometer was never asked for.
-    expect(controls).toEqual([0x00, 0x02, 0x02, 0x02, 0x06, 0x06, 0x06]);
+    // Three markers, no two alike, and the odometer was never asked for.
+    expect(controls).toEqual([0x00, 0x02, 0x02, 0x02, 0x00, 0x06, 0x06]);
+    expect(link.sent.slice(2).map((s) => [s.kind, s.outcome.kind])).toEqual([
+      ['odometer', 'failed'],
+      ['ident', 'failed'],
+      ['eeprom', 'failed'],
+      ['eeprom', 'failed'],
+    ]);
   });
 
   it.each([
-    ['while a short read waits for its answer', 20, 1],
-    ['in the pause between two short reads', 250, 1],
-    ['while the second one waits', 450, 2],
-  ])('STOP pressed %s ends it: the next telegram is the 9F, and the last', async (_when, press, shortReads) => {
+    ['first', 70, [0x00]],
+    ['second', 260, [0x00, 0x06]],
+    ['third', 430, [0x00, 0x06, 0x06]],
+  ])('STOP pressed while the %s marker waits ends it: the next telegram is the 9F, and the last', async (_which, press, markers) => {
     const { link, controls } = await inOrder(1, 2000);
     await expect(link.readVin()).rejects.toMatchObject({ code: 'READ_TIMEOUT' });
     const next = link.readOdometer().catch((e: unknown) => e);
@@ -376,10 +387,72 @@ describe('an answer that comes after the link gave up on it', () => {
     const stopped = link.stop();
     expect(await next).toMatchObject({ code: 'NOT_SENT' });
     await new Promise((r) => setTimeout(r, 500));
-    expect(controls.slice(0, 4 + shortReads + 1)).toEqual([0x00, 0x02, 0x02, 0x02, ...Array<number>(shortReads).fill(0x06), 0x9f]);
+    expect(controls.slice(0, 4 + markers.length + 1)).toEqual([0x00, 0x02, 0x02, 0x02, ...markers, 0x9f]);
     // A 9F that got no answer is sent once more; nothing else is.
-    expect(controls.slice(4 + shortReads).every((c) => c === 0x9f)).toBe(true);
+    expect(controls.slice(4 + markers.length).every((c) => c === 0x9f)).toBe(true);
     await stopped;
+  });
+});
+
+/** A cluster that does not hear a telegram within `quietMs` of the end of its own answer. Kept: how long each came after one. */
+async function deafBehindItsAnswer(quietMs: number) {
+  const kombi = new SimulatedKombi({ variant: 'KOMBI46R', chip: chip() });
+  const heard: { control: number; behind: number }[] = [];
+  let missed = 0;
+  let answeredAt = -Infinity;
+  let out!: ReadableStreamDefaultController<Uint8Array>;
+  const port = {
+    readable: new ReadableStream<Uint8Array>({ start: (c) => void (out = c) }),
+    writable: new WritableStream<Uint8Array>({
+      write: (chunk) => {
+        const bytes = Uint8Array.from(chunk);
+        out.enqueue(bytes);
+        const behind = performance.now() - answeredAt;
+        if (behind < quietMs) {
+          missed += 1;
+          return;
+        }
+        const request = parseDs2Frame(bytes);
+        heard.push({ control: request.controlOrStatus, behind });
+        const reply = kombi.respond(request);
+        out.enqueue(buildDs2Frame(0x80, reply?.status ?? Ds2Status.ACKNOWLEDGE, reply?.payload ?? new Uint8Array(0)));
+        answeredAt = performance.now();
+      },
+    }),
+    open: async () => {},
+    close: async () => {},
+    setSignals: async () => {},
+  };
+  const link = new KombiLink(kombiCable(async () => port as never), { timings: FAST });
+  opened.push(link);
+  await link.connect();
+  return { link, kombi, heard, missed: () => missed };
+}
+
+describe('a cluster that does not hear a telegram straight behind its own answer', () => {
+  it('hears every one: reads, the heartbeat, the gong that is sent once, and STOP', async () => {
+    const { link, kombi, heard, missed } = await deafBehindItsAnswer(40);
+    link.setBenchConfirmed(true);
+    expect(await link.readVin()).toEqual({ ok: true, value: 'CD67890' });
+    expect(await link.readFaults()).toMatchObject({ ok: true });
+    await link.readEepromWords(0, 64);
+    expect(await link.keepAlive()).toBe(true);
+    await link.showLamp(1, 0);
+    await link.soundGong();
+    expect(await link.stop()).toBe(true);
+    expect(missed()).toBe(0);
+    expect(kombi.lamps).toBeNull();
+    expect(heard.map((h) => h.control)).toHaveLength(11);
+    expect(link.sent.every((s) => s.outcome.kind === 'acknowledged')).toBe(true);
+  });
+
+  it('is not made to wait when it has been quiet for that long already', async () => {
+    const { link, heard } = await deafBehindItsAnswer(40);
+    await new Promise((r) => setTimeout(r, 200));
+    const asked = performance.now();
+    await link.readVin();
+    expect(performance.now() - asked).toBeLessThan(REST_MS);
+    expect(heard.at(-1)!.behind).toBeGreaterThanOrEqual(REST_MS);
   });
 });
 
@@ -387,7 +460,7 @@ describe('PRACTICE cluster', () => {
   it('is the practice chip with one word different, and reports the coded VIN', async () => {
     const image = chip();
     const sim = simulatedKombiPort(practiceKombiOptions('KOMBI46R', image));
-    const link = new KombiLink(new WebSerialTransport({ requestPort: sim.requestPort }), { timings: FAST });
+    const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
     opened.push(link);
     await link.connect();
     const read = await link.readEepromWords(0, 0x40);

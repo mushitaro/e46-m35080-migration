@@ -2,20 +2,24 @@
  * The cluster link: every telegram this tool sends a cluster goes through here, and through mayRun
  * first.
  *
- * It owns a ds2-core Ds2Link and never hands it out. A caller that held the Ds2Link could send any
- * bytes it liked and the gate would be a suggestion; holding it privately is what makes mayRun the
- * ONLY way to the wire. The heartbeat and the session end go through the gate too - they are on
- * its list, like everything else that is sent.
+ * Underneath is Mate's link (time, order, repeats, late answers); kombiPeer.ts tells it what a cluster
+ * is. It is held privately: a caller that had it could send any bytes it liked and the gate would be a
+ * suggestion. mayRun is Mate's `Gate`, so it is asked again right before every single send, repeats and
+ * markers included. The heartbeat and the session end go through it too.
  *
  * Retries follow tsunagi-m-link section 19. A telegram that did not arrive is re-sent when sending
  * it twice changes nothing: a read, or a drive that SETS a state (this needle at 40 degrees, these
  * lamps). The gong and the piezo are events - a lost reply does not mean a lost chime - so they get
  * one attempt. A negative reply is never re-sent: the cluster heard it and said no.
  *
- * Ds2Link's gate does not queue; a second entrant is refused with GATE_HELD before anything is
- * sent. The only thing here that runs without a reader's click is the heartbeat, so a click that
- * lands during one waits for the gate instead of failing - safe to repeat, because a GATE_HELD
- * refusal means the bytes never left.
+ * An answer does not say what it answers: an EEPROM reply carries no address. So while a telegram that
+ * got no answer may still get one, a marker goes in front of the next telegram and what comes before the
+ * marker's answer is given to nobody. When every answer comes, nothing extra is sent.
+ *
+ * One operation at a time; a second one is refused with GATE_HELD before anything is sent. The only
+ * thing here that runs without a reader's click is the heartbeat, so a click that lands during one
+ * waits for its turn instead of failing. STOP does not wait: it goes ahead of everything, and after the
+ * 9F nothing is sent, no marker either.
  *
  * Every approved telegram is logged with what came of it (`sent`): what was asked, next to what
  * happened (tsunagi-m-link section 15). The TEST report is built from that log, and the tests audit
@@ -23,18 +27,22 @@
  */
 
 import {
+  DS2_DEFAULT_TIMINGS,
   Ds2Error,
-  Ds2Link,
   Ds2Status,
   buildDs2Frame,
+  classifyEchoMismatch,
   describeStatus,
   isDs2Error,
-  type Ds2ByteTransport,
+  toHex,
+  type Ds2ErrorCode,
+  type Ds2ErrorKind,
   type Ds2Frame,
   type Ds2Timings,
-  type LinkTiming,
 } from '@tsunagi/ds2-core';
+import { Link, LinkError, permitWrite, type CablePort, type OwnSteps, type Peer } from '@tsunagi/mate';
 import * as drives from './actuations';
+import { DS2_LINE, cableError } from './cable';
 import {
   decodeAnalog,
   decodeEeprom,
@@ -47,6 +55,7 @@ import {
   type Ident,
   type PortValue,
 } from './decode';
+import { bodyOf, ds2Framing, frameOf, judge, markerFor, requestOf } from './kombiPeer';
 import { EEPROM_MAX_WORDS, KOMBI_ADDRESS, KombiControl, type GaugeId, type KombiRequest, type KombiVariant } from './protocol';
 import * as reads from './reads';
 import {
@@ -96,52 +105,19 @@ export type SentOutcome =
  */
 export type LineSilence = 'no-echo' | 'partial-echo' | 'no-answer' | 'cut-short';
 
-/** What one exchange got back, as the link reports it: the echo whole, and anything after it. */
-export type LineSeen = { echoed: boolean; heardAfterEcho: boolean };
-
-/**
- * The silence a timeout was, from what the exchange had seen. Null for anything that is not a
- * timeout - an echo that came back WRONG is ds2-core's ECHO_MISMATCH, which classifies itself.
- */
-export function silenceOf(e: unknown, seen: LineSeen): LineSilence | null {
-  if (!isDs2Error(e) || e.code !== 'READ_TIMEOUT') return null;
-  const received = (e.detail as { received?: number } | undefined)?.received ?? 0;
-  if (!seen.echoed) return received > 0 ? 'partial-echo' : 'no-echo';
-  return seen.heardAfterEcho || received > 0 ? 'cut-short' : 'no-answer';
-}
-
-/**
- * Watches each exchange through ds2-core's timing hook. ds2-core is vendored and cannot be taught
- * to say which of its reads timed out; the hook already marks the one boundary that matters - the
- * echo read whole - and after it any byte, whether it arrived later or in the echo's own chunk, is
- * the cluster talking.
- */
-class LineProbe implements LinkTiming {
-  private seen: LineSeen = { echoed: false, heardAfterEcho: false };
-  /** Exchanges begun since the link was made, repeats included. */
-  started = 0;
-
-  constructor(private readonly transport: Ds2ByteTransport) {}
-
-  exchangeStart(): void {
-    this.started += 1;
-    this.seen = { echoed: false, heardAfterEcho: false };
-  }
-  echoComplete(): void {
-    this.seen = { echoed: true, heardAfterEcho: this.transport.bufferedLength() > 0 };
-  }
-  rx(): void {
-    if (this.seen.echoed) this.seen = { ...this.seen, heardAfterEcho: true };
-  }
-  writeStart(): void {}
-  writeEnd(): void {}
-  parkStart(): void {}
-  parkEnd(): void {}
-  exchangeEnd(): void {}
-
-  /** For the exchange that just failed. */
-  silence(e: unknown): LineSilence | null {
-    return silenceOf(e, this.seen);
+/** The silence a failure was. Null when something came that was wrong rather than missing. */
+export function silenceOf(e: unknown): LineSilence | null {
+  const link = isDs2Error(e) ? e.cause : e;
+  if (!(link instanceof LinkError)) return null;
+  switch (link.code) {
+    case 'not-returned':
+      return link.returned === 'nothing' ? 'no-echo' : link.returned === 'part' ? 'partial-echo' : null;
+    case 'no-answer':
+      return 'no-answer';
+    case 'cut-short':
+      return 'cut-short';
+    default:
+      return null;
   }
 }
 
@@ -170,44 +146,70 @@ export type KombiLinkOptions = {
 const GATE_POLL_MS = 20;
 
 /**
- * `settle`: how many short reads it tries, how many of them may get nothing back, how long it goes on
- * starting them, and the pause between two. Past any limit the click fails with no value. The time is
- * what keeps a cluster that is late every time from taking longer to fail than a silent one does.
+ * The quiet the cluster gets behind an answer before it is asked again. On a car (2026-12-30, KOMBI46R) it heard a
+ * fault read sent straight behind its answer to IDENT 0 times of 16, and 16 of 16 after 40 ms. The 0 to 40 ms that
+ * changed nothing (ds2-core, link.ts) were measured on the DME. Not measured for the other telegrams, nor for KOMBI46
+ * and KOMBIR40. It is counted from the end of the last exchange, so it costs nothing where a person or the app took that long anyway.
  */
-const SETTLE_ROUNDS = 8;
-const SETTLE_FAILURES = 3;
-const SETTLE_MS = 4_000;
-const SETTLE_PAUSE_MS = 300;
-/** What a late answer looks like when it lands where an echo or another answer belongs. */
-const LATE_ANSWER_CODES: ReadonlySet<string> = new Set(['ECHO_MISMATCH', 'ADDRESS_MISMATCH', 'FRAME_LENGTH_INVALID', 'CHECKSUM_MISMATCH']);
+export const REST_MS = 50;
 
-/**
- * STOP waits for the exchange in front of it, however that ends. The time every other click gets
- * (three timeouts) is over before a silent cluster's three tries are, and then no 9F went out at all.
- */
-const STOP_WAIT_MS = 30_000;
+/** The heartbeat: onto the line as it is, and the line left as it is behind it. The next real operation clears it. */
+const AS_IT_IS: OwnSteps = { clear: 'after-a-failure', settle: 'never', clearAtEnd: false, source: 'packages/ds2-core/src/link.ts, exchangeInner' };
+
+/** STOP: how many 9Fs may stay without an answer, and how many go out in all. */
+const STOP_SILENT = 2;
+const STOP_SENDS = 8;
+/** At the most this many failed telegrams are reckoned with, or an hour without ignition would cost a STOP dozens of 9Fs. */
+const STOP_RECKONS = 3;
+
+/** A telegram can get through after a marker the cluster did not hear: by a later try the line was clear. */
+const MARKER_UNANSWERED: SentOutcome = { kind: 'failed', code: 'READ_TIMEOUT', message: 'no answer to the check in front of the next telegram' };
+
+/** How long a permit holds: until the telegram has had its turn behind what is on the wire and a marker. */
+const PERMIT_MS = 30_000;
+
+/** What must not be sent twice, or goes ahead of everything. Mate calls it a write; all else may be repeated. */
+const ONCE: ReadonlySet<RequestKind> = new Set(['gong', 'piezo', 'end-session']);
 
 export class KombiLink {
-  private readonly ds2: Ds2Link;
-  private readonly probe: LineProbe;
+  private readonly cable: CablePort;
+  private readonly timings: Ds2Timings;
+  private link: Link | null = null;
   private connected = false;
+  /** An operation has the line. */
+  private held = false;
   /** STOPs on their way. While there is one, nothing but 9F leaves: no repeat, and no click that was waiting. */
   private stopping = 0;
+  /** Ends what is under way when a STOP comes. */
+  private letGo = new AbortController();
   private ctx: GateContext = { variant: null, benchConfirmed: false, needles: clusterHeldNeedles() };
   private identity: Identity | null = null;
   private readonly log: SentRecord[] = [];
-  /** A telegram was repeated or given up on, so its answer may still be on its way. */
-  private answerOwed = false;
-  /** The word count of `settle`'s last short read: the next one asks for another. */
-  private settleWords = 0;
-  /** How many times the session was ended: a `settle` that spans a STOP sends nothing more. */
-  private stops = 0;
+  /** The marker that is out, until it is known what came of it. */
+  private marker: SentRecord | null = null;
+  private markerAnswered = false;
+  /** Telegrams that failed since the last session end: each may still be acknowledged, unknown to the link. */
+  private failedSince = 0;
+  /** The cluster, with a marker for the telegrams whose answer is read. */
+  private readonly peer: Peer;
+  /** The same for the heartbeat: nobody reads its answer, so nothing is put in front of it. */
+  private readonly unmarked: Peer;
 
-  constructor(transport: Ds2ByteTransport, options: KombiLinkOptions = {}) {
-    this.probe = new LineProbe(transport);
-    this.ds2 = new Ds2Link(transport, { address: KOMBI_ADDRESS, timings: options.timings, timing: this.probe });
-    // Asked before every single send, repeats included, so a STOP cuts the repeats in front of it short.
-    this.ds2.setSendGuard((frame) => (this.stopping > 0 && frame[2] !== KombiControl.END_SESSION ? 'the session is being ended' : null));
+  constructor(cable: CablePort, options: KombiLinkOptions = {}) {
+    this.cable = cable;
+    this.timings = { ...DS2_DEFAULT_TIMINGS, ...options.timings };
+    this.unmarked = {
+      name: 'the cluster',
+      address: KOMBI_ADDRESS,
+      framing: ds2Framing,
+      timing: { answerMs: this.timings.responseTimeoutMs, restMs: REST_MS },
+      judge: (asked, reply) => {
+        const verdict = judge(asked, reply.body, (this.link?.openRequests(this.unmarked) ?? 0) > 0, this.identityBody);
+        if (verdict === 'answer' && this.marker && toHex(this.marker.frame.subarray(2, -1)) === toHex(asked)) this.markerAnswered = true;
+        return verdict;
+      },
+    };
+    this.peer = { ...this.unmarked, marker: (open) => this.markBehind(open) };
   }
 
   /** Where the last telegram went quiet, when it timed out: what a failed CONNECT tells the reader to check. */
@@ -222,7 +224,7 @@ export class KombiLink {
 
   /** An exchange is on the wire right now. */
   get isBusy(): boolean {
-    return this.ds2.isBusy;
+    return this.held || this.stopping > 0;
   }
 
   get variant(): KombiVariant | null {
@@ -263,13 +265,13 @@ export class KombiLink {
    * connected: the port is closed again and the error is the caller's.
    */
   async connect(): Promise<Identity> {
-    await this.ds2.connect();
+    await this.open();
     this.connected = true;
     try {
       return await this.identify();
     } catch (e) {
       this.connected = false;
-      await this.ds2.disconnect().catch(() => {});
+      await this.close().catch(() => {});
       throw e;
     }
   }
@@ -294,15 +296,14 @@ export class KombiLink {
    */
   async stop(): Promise<boolean> {
     let ended = false;
-    this.stops += 1;
     if (this.connected) {
       this.stopping += 1;
+      this.letGo.abort();
       try {
-        ended = (await this.send(reads.endSession(), 2, true)).controlOrStatus === Ds2Status.ACKNOWLEDGE;
-      } catch {
-        ended = false;
+        ended = await this.endSession();
       } finally {
         this.stopping -= 1;
+        if (this.stopping === 0) this.letGo = new AbortController();
       }
     }
     this.ctx = { ...this.ctx, needles: clusterHeldNeedles() };
@@ -314,7 +315,43 @@ export class KombiLink {
     if (this.connected) await this.stop();
     this.connected = false;
     this.ctx = { variant: null, benchConfirmed: false, needles: clusterHeldNeedles() };
-    await this.ds2.disconnect();
+    await this.close();
+  }
+
+  private async open(): Promise<void> {
+    await this.cable.connect().catch((e: unknown) => {
+      throw cableError(e);
+    });
+    const t = this.timings;
+    this.link = new Link({
+      cable: this.cable,
+      baudRate: DS2_LINE.baudRate,
+      returnsOwnBytes: true,
+      steps: {
+        againAfterMs: t.retryDelayMs,
+        faultRestMs: t.breakSettleMs,
+        faultRounds: t.breakRecoveryRounds,
+        settleMs: t.resyncSettleMs,
+        quietMs: t.drainQuietMs,
+        quietRounds: t.drainMaxRounds,
+        resumeMs: t.readRecoverySettleMs,
+        source: 'packages/ds2-core/src/link.ts, DS2_DEFAULT_TIMINGS',
+      },
+      readTries: 3,
+      gate: (_, body) => {
+        const req = requestOf(body);
+        if (this.stopping > 0 && req.control !== KombiControl.END_SESSION) return { refused: 'the session is being ended' };
+        const verdict = mayRun(req, this.ctx);
+        if (!verdict.ok) return { refused: verdict.reason };
+        return ONCE.has(verdict.kind) ? 'write' : 'read';
+      },
+    });
+  }
+
+  private async close(): Promise<void> {
+    this.link?.close();
+    this.link = null;
+    await this.cable.disconnect();
   }
 
   /**
@@ -323,20 +360,14 @@ export class KombiLink {
    * the result.
    */
   async keepAlive(): Promise<boolean> {
-    if (!this.connected || this.ds2.isBusy) return false;
+    if (!this.connected || this.isBusy) return false;
     const req = reads.keepAlive();
     const verdict = mayRun(req, this.ctx);
     if (!verdict.ok) return false;
-    const record = this.record(req, verdict.kind, verdict.cls);
     try {
-      // No resync and no retry: a heartbeat that fails is simply a missed beat, and the next real
-      // operation resyncs before it sends.
-      const frame = await this.ds2.exchange(req.control, req.payload);
-      record.outcome = outcomeOf(frame);
-      return frame.controlOrStatus === Ds2Status.ACKNOWLEDGE;
-    } catch (e) {
-      if (mayHaveLanded(e)) this.answerOwed = true;
-      record.outcome = failureOf(e, this.probe.silence(e));
+      // No repeat: a heartbeat that fails is simply a missed beat.
+      return (await this.onWire(req, verdict.kind, verdict.cls, 1, true)).controlOrStatus === Ds2Status.ACKNOWLEDGE;
+    } catch {
       return false;
     }
   }
@@ -473,96 +504,205 @@ export class KombiLink {
    * The one way a telegram leaves: the gate, the log, then the wire. `attempts` is 1 for anything
    * that must not be sent twice.
    */
-  private async send(req: KombiRequest, attempts: number, ending = false): Promise<Ds2Frame> {
+  private async send(req: KombiRequest, attempts: number): Promise<Ds2Frame> {
     if (!this.connected) {
       throw new Ds2Error('NOT_CONNECTED', 'The cluster link is not connected.', { kind: 'protocol' });
     }
     const verdict = mayRun(req, this.ctx);
     if (!verdict.ok) throw new KombiGateError(verdict.reason, verdict.kind, req);
-    // STOP never waits for this, and before IDENT has named a variant there is no EEPROM read to do it with.
-    if (this.answerOwed && this.ctx.variant && req.control !== KombiControl.END_SESSION) await this.settle();
-    return this.onWire(req, verdict.kind, verdict.cls, attempts, ending);
+    return this.onWire(req, verdict.kind, verdict.cls, attempts);
   }
 
-  private async onWire(req: KombiRequest, kind: RequestKind, cls: RequestClass, attempts: number, ending = false): Promise<Ds2Frame> {
+  private async onWire(req: KombiRequest, kind: RequestKind, cls: RequestClass, attempts: number, beat = false): Promise<Ds2Frame> {
     const record = this.record(req, kind, cls);
-    let before = this.probe.started;
     try {
-      const frame = await this.whenGateFree(() => {
-        before = this.probe.started;
-        return this.ds2.exchangeWithRetry(req.control, req.payload, { attempts });
-      }, ending);
-      if (this.probe.started - before > 1) this.answerOwed = true;
+      // Taken in the same step where the line is free, so nothing can slip in between.
+      if (this.isBusy) await this.turn();
+    } catch (e) {
+      record.outcome = { kind: 'not-sent' };
+      throw e;
+    }
+    const body = bodyOf(req);
+    const { signal } = this.letGo;
+    this.held = true;
+    try {
+      const link = this.link!;
+      const peer = beat ? this.unmarked : this.peer;
+      const answer = ONCE.has(kind)
+        ? link.write(peer, body, permitWrite(peer, body, PERMIT_MS), { signal })
+        : link.read(peer, body, { tries: attempts, signal, ...(beat ? { steps: AS_IT_IS } : {}) });
+      const frame = frameOf(await answer.catch(refusal));
+      this.markerDone(MARKER_UNANSWERED);
       record.outcome = outcomeOf(frame);
       return frame;
     } catch (e) {
-      if (mayHaveLanded(e)) this.answerOwed = true;
-      // The retry throws its LAST attempt's error, and the probe has just watched that attempt.
-      record.outcome = failureOf(e, this.probe.silence(e));
-      throw e;
+      const error = this.explain(e, body);
+      const outcome = failureOf(error);
+      // Not sent: it was the marker in front of it that failed.
+      this.markerDone(e instanceof LinkError && e.outcome === 'not-sent' ? outcome : MARKER_UNANSWERED);
+      record.outcome = outcome;
+      this.failedSince = Math.min(this.failedSince + 1, STOP_RECKONS);
+      throw error;
+    } finally {
+      this.held = false;
     }
   }
 
   /**
-   * Makes sure no answer to an earlier telegram is still coming.
+   * The line, once whoever has it is done: a heartbeat, mostly. A click that is still waiting when STOP
+   * is pressed gives up, or it would go out behind the 9F.
+   */
+  private async turn(): Promise<void> {
+    const deadline = Date.now() + this.timings.responseTimeoutMs * 3;
+    while (this.isBusy) {
+      if (Date.now() >= deadline || this.stopping > 0) {
+        throw new Ds2Error('GATE_HELD', 'Another device operation is already in progress', { kind: 'protocol' });
+      }
+      await sleep(GATE_POLL_MS);
+    }
+  }
+
+  /**
+   * 9F, ahead of everything, and once more when it got no answer. No marker goes with it: nothing may
+   * follow a 9F but another one.
    *
-   * An answer does not say what it answers: an EEPROM reply carries no address. One that came after
-   * the link had given up on it was taken for the reply to the next telegram, and every reply after
-   * that was one behind, with nothing to show it. A few words are read, another number of them each
-   * time, until TWO in a row come back in the length asked for: a late answer can have the first
-   * one's length by chance, but then the second gets the first one's. The cluster answers in order,
-   * so everything asked before has been answered by then. Nothing is sent unless a telegram failed.
+   * An acknowledgement can be a late one, to a lamp or a heartbeat before the 9F. Each closes the oldest
+   * telegram it fits and all before that, so another 9F is sent, while the cluster answers, until the
+   * first one is among those. A line that lost what we sent hides a telegram from Mate's books altogether,
+   * so each one that failed since the last session end takes one more acknowledged 9F.
    */
-  private async settle(): Promise<void> {
-    const stops = this.stops;
-    let right = 0;
-    let failures = 0;
-    let last: unknown = new Ds2Error('ADDRESS_MISMATCH', 'The cluster kept answering earlier telegrams.', { kind: 'desync' });
-    const until = Date.now() + SETTLE_MS;
-    for (let round = 0; round < SETTLE_ROUNDS && Date.now() < until; round++) {
-      this.settleWords = (this.settleWords % (EEPROM_MAX_WORDS - 1)) + 1;
-      const req = reads.readEeprom(this.buildVariant(), 0, this.settleWords);
-      const verdict = mayRun(req, this.ctx);
-      if (!verdict.ok) throw new KombiGateError(verdict.reason, verdict.kind, req);
+  private async endSession(): Promise<boolean> {
+    const req = reads.endSession();
+    const verdict = mayRun(req, this.ctx);
+    const link = this.link;
+    if (!verdict.ok || !link) return false;
+    const record = this.record(req, verdict.kind, verdict.cls);
+    const body = bodyOf(req);
+    let silent = 0;
+    let acknowledged = 0;
+    for (let sends = 1; sends <= STOP_SENDS && silent < STOP_SILENT; sends++) {
       try {
-        const frame = await this.onWire(req, verdict.kind, verdict.cls, 1);
-        right = decodeEeprom(frame.payload, this.settleWords).ok ? right + 1 : 0;
+        const sent = await link.writeAtOnce(this.peer, body, permitWrite(this.peer, body, PERMIT_MS));
+        const reply = sent.kind === 'answered' ? sent.body : sent.reply;
+        if (reply?.[0] === Ds2Status.ACKNOWLEDGE) acknowledged += 1;
+        if (reply && (sent.kind === 'answered' || (reply[0] === Ds2Status.ACKNOWLEDGE && link.openRequests(this.peer) < sends))) {
+          const frame = frameOf(reply);
+          const ended = frame.controlOrStatus === Ds2Status.ACKNOWLEDGE;
+          if (!ended || acknowledged > this.failedSince) {
+            record.outcome = outcomeOf(frame);
+            if (ended) this.failedSince = 0;
+            return ended;
+          }
+        }
+        record.outcome = failureOf(new Ds2Error('READ_TIMEOUT', sent.kind === 'left' ? sent.message : '', { kind: 'timeout' }));
+        if (reply) continue;
       } catch (e) {
-        right = 0;
-        last = e;
-        const late = isDs2Error(e) && LATE_ANSWER_CODES.has(e.code);
-        if (!mayHaveLanded(e) || (!late && ++failures === SETTLE_FAILURES)) throw e;
+        record.outcome = failureOf(this.explain(e, body));
       }
-      if (right === 0) await new Promise((r) => setTimeout(r, SETTLE_PAUSE_MS));
-      if (this.stops !== stops) throw new Ds2Error('NOT_SENT', 'Not sent: the session was ended.', { kind: 'refused' });
-      if (right === 2) {
-        this.answerOwed = false;
-        return;
-      }
+      silent += 1;
+      if (silent < STOP_SILENT) await sleep(this.cable.fault ? this.timings.breakSettleMs : this.timings.retryDelayMs);
     }
-    throw last;
+    return false;
   }
 
-  /**
-   * Waits out a heartbeat. GATE_HELD is thrown before anything is sent, so trying again is safe. A
-   * click that is still waiting when STOP is pressed gives up, or it would go out behind the 9F.
-   */
-  private async whenGateFree<T>(fn: () => Promise<T>, ending: boolean): Promise<T> {
-    const deadline = Date.now() + (ending ? STOP_WAIT_MS : this.ds2.timings.responseTimeoutMs * 3);
-    for (;;) {
-      try {
-        return await fn();
-      } catch (e) {
-        if (!(isDs2Error(e) && e.code === 'GATE_HELD') || Date.now() >= deadline || (this.stopping > 0 && !ending)) throw e;
-        await new Promise((r) => setTimeout(r, GATE_POLL_MS));
+  /* ------------------------------ late answers ------------------------------ */
+
+  /** What this cluster answers to IDENT, or null while that is not known. */
+  private get identityBody(): Uint8Array | null {
+    return this.identity ? Uint8Array.of(Ds2Status.ACKNOWLEDGE, ...this.identity.reply) : null;
+  }
+
+  /** Mate asks for a marker right before it sends it, so this is where it gets its line in the log. */
+  private markBehind(open: readonly Uint8Array[]): Uint8Array | null {
+    // One is still out from the try before: that one was not answered.
+    this.markerDone(MARKER_UNANSWERED);
+    const req = markerFor(open, this.ctx.variant, this.identityBody);
+    if (!req) return null;
+    const verdict = mayRun(req, this.ctx);
+    if (!verdict.ok) return null;
+    this.marker = this.record(req, verdict.kind, verdict.cls);
+    this.markerAnswered = false;
+    return bodyOf(req);
+  }
+
+  /** Closes the marker's line in the log: acknowledged when its own answer came, else `otherwise`. */
+  private markerDone(otherwise: SentOutcome): void {
+    if (this.marker) this.marker.outcome = this.markerAnswered ? { kind: 'acknowledged' } : otherwise;
+    this.marker = null;
+  }
+
+  /* ------------------------------- the words -------------------------------- */
+
+  /** Mate's failure in the codes the screens, the report and WATCH read. */
+  private explain(e: unknown, body: Uint8Array): unknown {
+    if (!(e instanceof LinkError)) return e;
+    const error = (code: Ds2ErrorCode, kind: Ds2ErrorKind, detail: Record<string, unknown> = {}, more = '') =>
+      new Ds2Error(code, more ? `${e.message} (${more})` : e.message, { kind, detail, cause: e });
+    const got = e.received ?? new Uint8Array(0);
+    switch (e.code) {
+      case 'gate-closed':
+      case 'no-permit':
+        return error('NOT_SENT', 'refused');
+      case 'cancelled':
+        return new Ds2Error('NOT_SENT', 'Not sent: the session was ended.', { kind: 'refused', cause: e });
+      case 'closed':
+        return error('PORT_NOT_OPEN', 'protocol');
+      case 'no-answer':
+      case 'cut-short':
+        return error('READ_TIMEOUT', 'timeout', { received: got.length });
+      case 'not-returned': {
+        if (e.returned !== 'other') return error('READ_TIMEOUT', 'timeout', { received: got.length });
+        const analysis = classifyEchoMismatch(ds2Framing.encode(KOMBI_ADDRESS, body), got, KOMBI_ADDRESS);
+        return error('ECHO_MISMATCH', analysis.kind, { analysis, got: toHex(got) }, analysis.verdict);
+      }
+      case 'broken-answer':
+        if (got[0] !== KOMBI_ADDRESS) return error('ADDRESS_MISMATCH', 'desync', { got: toHex(got) });
+        return got.length === 2 ? error('FRAME_LENGTH_INVALID', 'desync', { got: toHex(got) }) : error('CHECKSUM_MISMATCH', 'protocol', { got: toHex(got) });
+      case 'declined':
+        return error('NEGATIVE_RESPONSE', 'refused');
+      case 'line-disturbed': {
+        const fault = this.cable.fault?.name ?? causeName(e);
+        // No fault: earlier answers took the whole time of this one, so for the caller it had none.
+        return fault ? error('READ_FAILED', 'electrical', { errorName: fault }, fault) : error('READ_TIMEOUT', 'timeout');
+      }
+      case 'lost': {
+        const own = cableError(innermost(e));
+        return own instanceof Ds2Error ? own : error('READ_FAILED', 'electrical', { errorName: causeName(e) });
       }
     }
   }
 
   /** A negative status is a fact about the cluster: raised, never retried. */
   private positive(frame: Ds2Frame, what: string): Ds2Frame {
-    return this.ds2.assertPositive(frame, what);
+    if (frame.controlOrStatus === Ds2Status.ACKNOWLEDGE) return frame;
+    const status = frame.controlOrStatus;
+    const description = describeStatus(status);
+    throw new Ds2Error('NEGATIVE_RESPONSE', `${what} rejected by the ECU: ${description} (status 0x${status.toString(16).padStart(2, '0')})`, {
+      kind: 'refused',
+      detail: { status, what, description },
+    });
   }
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** A refusal is what the cluster said: it is read like any answer. */
+function refusal(e: unknown): Uint8Array {
+  if (e instanceof LinkError && e.code === 'declined' && e.reply) return e.reply;
+  throw e;
+}
+
+/** The cable's own error, which the link may have wrapped more than once. */
+function innermost(e: LinkError): unknown {
+  let cause: unknown = e.cause;
+  while (cause instanceof LinkError) cause = cause.cause;
+  return cause;
+}
+
+function causeName(e: LinkError): string | null {
+  const cause = innermost(e);
+  if (!(cause instanceof Error)) return null;
+  return cause.cause instanceof Error ? cause.cause.name : cause.name;
 }
 
 function outcomeOf(frame: Ds2Frame): SentOutcome {
@@ -577,7 +717,8 @@ function mayHaveLanded(e: unknown): boolean {
   return !(isDs2Error(e) && (e.code === 'GATE_HELD' || e.code === 'NOT_CONNECTED'));
 }
 
-function failureOf(e: unknown, silence: LineSilence | null = null): SentOutcome {
+function failureOf(e: unknown): SentOutcome {
+  const silence = silenceOf(e);
   if (isDs2Error(e) && e.code === 'GATE_HELD') return { kind: 'not-sent' };
   return {
     kind: 'failed',

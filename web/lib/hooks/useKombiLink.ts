@@ -9,8 +9,8 @@
  * stops the heartbeat and the live inputs, and records how it ended. A button that ran its own
  * teardown would leave the other two ways out without one.
  *
- * PRACTICE is not a mock of this hook or of the link: it is the real WebSerialTransport and the
- * real KombiLink, talking to a simulated cluster through a simulated port. What PRACTICE shows is
+ * PRACTICE is not a mock of this hook or of the link: it is the real cable and the real
+ * KombiLink, talking to a simulated cluster through a simulated port. What PRACTICE shows is
  * what the gate, the retries and the finish path actually did.
  *
  * Long-running work (a sweep, the EEPROM read, the live inputs) reads the session and the
@@ -19,7 +19,8 @@
  */
 
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { WebSerialTransport, getSerial, isDs2Error, toHex, type SerialPortLike } from '@tsunagi/ds2-core';
+import { getSerial, isDs2Error, toHex, type SerialPortLike } from '@tsunagi/ds2-core';
+import { kombiCable } from '@/lib/kombi/cable';
 import { KombiGateError, KombiLink, type LineSilence } from '@/lib/kombi/kombiLink';
 import { lampBits, OUTPUT_PORT_MASK, type GaugeId, type KombiVariant } from '@/lib/kombi/protocol';
 import {
@@ -233,7 +234,7 @@ export function useKombiLink() {
       }
 
       setPhase('connecting');
-      const link = new KombiLink(new WebSerialTransport({ requestPort }));
+      const link = new KombiLink(kombiCable(requestPort));
       try {
         const identity = await link.connect();
         linkRef.current = link;

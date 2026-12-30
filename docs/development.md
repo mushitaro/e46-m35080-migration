@@ -33,17 +33,21 @@ web/                      Next.js 16 + React 19 + Tailwind v4 PWA
                           useCases, useAssistant (the ACW switch)
   lib/copy                chrome words (one language), and JA/EN prose per surface
   lib/sync                SYNC, the error records, the one way to the API (owner-sync.ts is a kit copy)
-  packages/ds2-core       the DS2 core, vendored from E46M3 /// MONITORING (VENDOR.json pins it)
+  packages/mate           the K+DCAN cable and the link on it, vendored from mate-tsunagi
+                          (mate.vendor.json pins it); lib/kombi/kombiPeer.ts tells it about the cluster
+  packages/ds2-core       the DS2 frame and the simulated serial port, vendored from
+                          E46M3 /// MONITORING (VENDOR.json pins it)
   components              ///M UI: wiring and bench diagrams, guides, hex view, panels
   functions               the preview's owner gate (_owner-gate/ is a kit copy) and /api:
                           sessions (SYNC), diagnostics (error records), ref (reference data),
                           bridge (the assistant's ticket and socket)
   migrations              the preview's D1 tables
   scripts                 build-id · brand-preview · gen-sw · verify-export · deploy ·
-                          verify-deploy · gate-verify · verify-ds2-core-sync ·
+                          verify-deploy · gate-verify · verify-ds2-core-sync · verify-mate-sync ·
                           upload-refdata · sync-aliexpress (BOM → links)
   data                    parts.json and bench-parts.json (the BOMs) · aliexpress.json
   test                    domain, codec, device simulators, workflow, hubs, coding, TEST
+  tools/e2e               TEST driven through its screen, against a simulated cluster
 tools/refdata/            the reference-data generator (Python) and its tests
 docs/                     HARDWARE.md (UNO wiring, BOM) · PROTOCOL.md (bridge wire format) ·
                           BENCH.md (the TEST bench) · DIAGNOSIS.md (CASE: the design and what
@@ -91,11 +95,18 @@ localhost is a secure context, so the UNO and the K+DCAN cable work there as on 
 preview. For the gate and SYNC, see [Running the gate and SYNC locally](#running-the-gate-and-sync-locally).
 
 ```bash
-npm run test        # token rules → BMW-data guard → ds2-core vendor check → the vitest suite
+npm run test        # token rules → BMW-data guard → ds2-core and Mate copy checks → the vitest suite
 npm run typecheck   # the app, then functions/
 npm run build       # static export to web/out (production identity)
 python -m unittest discover -s ../tools/refdata   # the generator
+npm run build:preview && npm run e2e   # TEST from the buttons to the values on the screen
 ```
+
+`npm run e2e` serves `out/` and presses TEST's own buttons in Chromium, with a simulated cluster
+behind `navigator.serial`: it compares what the screen shows with what that cluster holds, and
+makes answers late, the cluster silent, and the cable disappear. It needs Playwright, which is not
+a dependency here (install it globally). Pictures and `report.json` go to `web/e2e-report/`. A
+simulated cluster is not proof about a real one.
 
 ## The ACW build
 

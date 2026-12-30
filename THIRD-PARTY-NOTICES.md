@@ -69,10 +69,16 @@ that repository's comments use, so the two can be compared side by side.
 
 `web/packages/ds2-core/` is a vendored copy of `packages/ds2-core` from
 [`mushitaro/E46M3-Monitoring`](https://github.com/mushitaro/E46M3-Monitoring) (MIT, the same
-author), the DS2 link that tool measured on a car. TEST uses it to talk to a cluster on the
-bench. It is copied, never edited: `web/packages/VENDOR.json` records the upstream commit and a
+author), the DS2 core that tool measured on a car. TEST builds and checks its
+telegrams with it, and PRACTICE's cluster answers through its simulated port. It is copied, never edited: `web/packages/VENDOR.json` records the upstream commit and a
 hash of every file, and `web/scripts/verify-ds2-core-sync.mjs` (run by `npm run test`) fails when
 the copy and the record disagree.
+
+`web/packages/mate/` is a vendored copy of TSUNAGI///Mate (`mate-tsunagi`, MIT, the same author; its
+`LICENSE` travels with it): the USB cable and the link on it - one exchange at a time, waiting,
+repeats, recovery - without any protocol. Its `PROVENANCE.md` says where each file and each number
+comes from. It is copied, never edited: `web/packages/mate.vendor.json` and
+`web/scripts/verify-mate-sync.mjs` hold it to a commit, as above.
 
 ---
 

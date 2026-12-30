@@ -4,7 +4,7 @@
 [English](README.md) | 日本語
 <!-- END:readme-switch -->
 
-<!-- readme: reviewed 0.1.0, english bd431229a6ba -->
+<!-- readme: reviewed 0.1.0, english a217eaaa8826 -->
 
 BMW E46 のメーターにある EEPROM（M35080）を読み出し、バックアップし、書き換えて、別の個体へ中身を移します。チップを戻したメーターを、机の上で確かめることもできます。TSUNAGI///M の MIGRATION のツールです。
 
@@ -77,7 +77,7 @@ MOROMI を仕込んだ方は、サインインすると、加えて：
 ```bash
 cd web && npm install
 npm run dev            # http://localhost:5049（リリースと同じ画面）
-npm run test           # 画面の決まり → BMW のデータの検査 → ds2-core → vitest
+npm run test           # 画面の決まり → BMW のデータの検査 → ds2-core と Mate の写し → vitest
 npm run typecheck      # アプリと functions/
 npm run gate:verify    # ゲートが正本と同じか
 npm run build          # 静的な書き出し（本番の名前）
@@ -107,4 +107,4 @@ npm run serve:out      # 見る：http://localhost:5050
 
 ## ライセンスとクレジット
 
-MIT（[LICENSE](LICENSE)）。SPI の読み書きと、走行距離・VIN の符号化は [`gerchanovsky/m35080_odometer_fix`](https://github.com/gerchanovsky/m35080_odometer_fix)（Unlicense。元は `kaeferfreund/m35080_Read_BitBang`）から来ています。配線図のジャンパーの色も、そのコメントのものです。DS2 の実装は E46M3 /// MONITORING のバイト単位の写しです。ほかの第三者のもの：[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+MIT（[LICENSE](LICENSE)）。SPI の読み書きと、走行距離・VIN の符号化は [`gerchanovsky/m35080_odometer_fix`](https://github.com/gerchanovsky/m35080_odometer_fix)（Unlicense。元は `kaeferfreund/m35080_Read_BitBang`）から来ています。配線図のジャンパーの色も、そのコメントのものです。DS2 の電文の部品は E46M3 /// MONITORING の、ケーブルと一往復ずつ運ぶ部品は TSUNAGI///Mate の、バイト単位の写しです。ほかの第三者のもの：[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

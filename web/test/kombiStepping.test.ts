@@ -6,8 +6,8 @@ import { presetImage } from '@/lib/link/mockLink';
 import { readVins } from '@/lib/domain/vin';
 
 /**
- * TEST's stepped checks through the REAL hook: useKombiLink, the real KombiLink and
- * WebSerialTransport, and PRACTICE's simulated cluster. A lamp is lit, the reader answers, the
+ * TEST's stepped checks through the REAL hook: useKombiLink, the real KombiLink on
+ * Mate's link and cable, and PRACTICE's simulated cluster. A lamp is lit, the reader answers, the
  * next is lit - the whole way to the last one, then all off.
  *
  * vitest runs in node with no DOM, so React's hooks are stood in for by the smallest thing that
@@ -102,6 +102,8 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
 
 /** Waits for the hook to stop being busy, as a reader waits for the lamp before answering. */
 async function whenIdle(h: { current: ReturnType<typeof useKombiLink> }) {
+  // An answer just given shows as busy only after the next render.
+  await settle();
   for (let t = 0; t < 400 && (h.current.busy || h.current.running); t++) await settle();
   await settle();
 }

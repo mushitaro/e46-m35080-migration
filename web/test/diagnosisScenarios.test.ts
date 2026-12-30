@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { WebSerialTransport } from '@tsunagi/ds2-core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { kombiCable } from '@/lib/kombi/cable';
 import { assess, type Suggestion } from '@/lib/diagnosis/assess';
 import { append, newCase, type Case, type EntryBody, type Symptom, type Where } from '@/lib/diagnosis/case';
 import { nextStep, playbookFor, type StepId } from '@/lib/diagnosis/playbooks';
@@ -26,6 +26,9 @@ import { lateImage } from './support/lateImage';
 
 const FAST = { responseTimeoutMs: 60, retryDelayMs: 1, resyncSettleMs: 0, breakSettleMs: 1 };
 
+// A walk is about a hundred telegrams, and the link rests 50 ms between two.
+vi.setConfig({ testTimeout: 30_000 });
+
 const opened: KombiLink[] = [];
 afterEach(async () => {
   for (const l of opened) await l.disconnect().catch(() => {});
@@ -51,7 +54,7 @@ class Bench {
 
   static async open(variant: KombiVariant, fault: SimulatedFault | null, symptom: Symptom, where: Where, subject: string | null) {
     const sim = simulatedKombiPort({ variant, chip: lateImage({ codedVin: 'CD67890', km: 123_456 }), ...(fault ? { fault } : {}) });
-    const link = new KombiLink(new WebSerialTransport({ requestPort: sim.requestPort }), { timings: FAST });
+    const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
     opened.push(link);
     await link.connect();
     link.setBenchConfirmed(true);

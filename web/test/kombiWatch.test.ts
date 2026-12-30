@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { WebSerialTransport } from '@tsunagi/ds2-core';
+import { kombiCable } from '@/lib/kombi/cable';
 import { KombiGateError, KombiLink } from '@/lib/kombi/kombiLink';
 import { KOMBI_VARIANTS, type KombiVariant } from '@/lib/kombi/protocol';
 import { clusterHeldNeedles } from '@/lib/kombi/runGate';
@@ -35,7 +35,7 @@ afterEach(async () => {
 
 async function bench(options: Partial<SimulatedKombiOptions> & { variant: KombiVariant }) {
   const sim = simulatedKombiPort({ chip: lateImage({ codedVin: 'CD67890', km: 123_456 }), ...options });
-  const link = new KombiLink(new WebSerialTransport({ requestPort: sim.requestPort }), { timings: FAST });
+  const link = new KombiLink(kombiCable(sim.requestPort), { timings: FAST });
   opened.push(link);
   await link.connect();
   return { ...sim, link };

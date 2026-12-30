@@ -75,7 +75,7 @@ Longer: [how it works, in full](docs/guide.md), [the UNO bench](docs/HARDWARE.md
 ```bash
 cd web && npm install
 npm run dev            # http://localhost:5049, what a release draws
-npm run test           # token rules → BMW-data guard → ds2-core check → vitest
+npm run test           # token rules → BMW-data guard → ds2-core and Mate checks → vitest
 npm run typecheck      # the app, then functions/
 npm run gate:verify    # the gate is the canonical one
 npm run build          # static export, production identity
@@ -105,4 +105,4 @@ Kept on the device: your backups and the result of each write. On a device that 
 
 ## License and credits
 
-MIT ([LICENSE](LICENSE)). The SPI primitives and the odometer and VIN encoding derive from [`gerchanovsky/m35080_odometer_fix`](https://github.com/gerchanovsky/m35080_odometer_fix) (Unlicense), itself forked from `kaeferfreund/m35080_Read_BitBang`; the jumper colours in the wiring diagram are the ones its comments use. The DS2 core is E46M3 /// MONITORING's, copied byte for byte. Everything else that is someone else's: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+MIT ([LICENSE](LICENSE)). The SPI primitives and the odometer and VIN encoding derive from [`gerchanovsky/m35080_odometer_fix`](https://github.com/gerchanovsky/m35080_odometer_fix) (Unlicense), itself forked from `kaeferfreund/m35080_Read_BitBang`; the jumper colours in the wiring diagram are the ones its comments use. The DS2 frame is E46M3 /// MONITORING's and the cable and link are TSUNAGI///Mate's, both copied byte for byte. Everything else that is someone else's: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
