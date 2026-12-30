@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { kombiCable } from '@/lib/kombi/cable';
 import { assess, type Suggestion } from '@/lib/diagnosis/assess';
 import { append, newCase, type Case, type EntryBody, type Symptom, type Where } from '@/lib/diagnosis/case';
@@ -25,6 +25,9 @@ import { lateImage } from './support/lateImage';
  */
 
 const FAST = { responseTimeoutMs: 60, retryDelayMs: 1, resyncSettleMs: 0, breakSettleMs: 1 };
+
+// A walk is about a hundred telegrams, and the link rests 50 ms between two.
+vi.setConfig({ testTimeout: 30_000 });
 
 const opened: KombiLink[] = [];
 afterEach(async () => {

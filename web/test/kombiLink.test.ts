@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Ds2Error, Ds2Status, buildDs2Frame, isDs2Error, parseDs2Frame, type ExchangeBehavior, type TraceEntry } from '@tsunagi/ds2-core';
 import { LinkError, type LinkErrorCode, type Returned } from '@tsunagi/mate';
 import { kombiCable } from '@/lib/kombi/cable';
-import { KombiGateError, KombiLink, silenceOf } from '@/lib/kombi/kombiLink';
+import { KombiGateError, KombiLink, REST_MS, silenceOf } from '@/lib/kombi/kombiLink';
 import { GAUGE_IDS, KOMBI_VARIANTS, lampBits, wordToByteAddress, type KombiVariant } from '@/lib/kombi/protocol';
 import {
   PRACTICE_DIFFERING_WORD,
@@ -221,7 +221,7 @@ describe('failures', () => {
     await link.showLamp(1, 0);
     const read = link.readVin();
     const refused = expect(read).rejects.toMatchObject({ code: 'NOT_SENT' });
-    await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setTimeout(r, REST_MS + 20));
     const click = expect(link.showLamp(1, 1)).rejects.toMatchObject({ code: 'GATE_HELD' });
     expect(await link.stop()).toBe(true);
     await Promise.all([refused, click]);
@@ -376,9 +376,9 @@ describe('an answer that comes after the link gave up on it', () => {
   });
 
   it.each([
-    ['first', 20, [0x00]],
-    ['second', 150, [0x00, 0x06]],
-    ['third', 280, [0x00, 0x06, 0x06]],
+    ['first', 70, [0x00]],
+    ['second', 260, [0x00, 0x06]],
+    ['third', 430, [0x00, 0x06, 0x06]],
   ])('STOP pressed while the %s marker waits ends it: the next telegram is the 9F, and the last', async (_which, press, markers) => {
     const { link, controls } = await inOrder(1, 2000);
     await expect(link.readVin()).rejects.toMatchObject({ code: 'READ_TIMEOUT' });
@@ -391,6 +391,68 @@ describe('an answer that comes after the link gave up on it', () => {
     // A 9F that got no answer is sent once more; nothing else is.
     expect(controls.slice(4 + markers.length).every((c) => c === 0x9f)).toBe(true);
     await stopped;
+  });
+});
+
+/** A cluster that does not hear a telegram within `quietMs` of the end of its own answer. Kept: how long each came after one. */
+async function deafBehindItsAnswer(quietMs: number) {
+  const kombi = new SimulatedKombi({ variant: 'KOMBI46R', chip: chip() });
+  const heard: { control: number; behind: number }[] = [];
+  let missed = 0;
+  let answeredAt = -Infinity;
+  let out!: ReadableStreamDefaultController<Uint8Array>;
+  const port = {
+    readable: new ReadableStream<Uint8Array>({ start: (c) => void (out = c) }),
+    writable: new WritableStream<Uint8Array>({
+      write: (chunk) => {
+        const bytes = Uint8Array.from(chunk);
+        out.enqueue(bytes);
+        const behind = performance.now() - answeredAt;
+        if (behind < quietMs) {
+          missed += 1;
+          return;
+        }
+        const request = parseDs2Frame(bytes);
+        heard.push({ control: request.controlOrStatus, behind });
+        const reply = kombi.respond(request);
+        out.enqueue(buildDs2Frame(0x80, reply?.status ?? Ds2Status.ACKNOWLEDGE, reply?.payload ?? new Uint8Array(0)));
+        answeredAt = performance.now();
+      },
+    }),
+    open: async () => {},
+    close: async () => {},
+    setSignals: async () => {},
+  };
+  const link = new KombiLink(kombiCable(async () => port as never), { timings: FAST });
+  opened.push(link);
+  await link.connect();
+  return { link, kombi, heard, missed: () => missed };
+}
+
+describe('a cluster that does not hear a telegram straight behind its own answer', () => {
+  it('hears every one: reads, the heartbeat, the gong that is sent once, and STOP', async () => {
+    const { link, kombi, heard, missed } = await deafBehindItsAnswer(40);
+    link.setBenchConfirmed(true);
+    expect(await link.readVin()).toEqual({ ok: true, value: 'CD67890' });
+    expect(await link.readFaults()).toMatchObject({ ok: true });
+    await link.readEepromWords(0, 64);
+    expect(await link.keepAlive()).toBe(true);
+    await link.showLamp(1, 0);
+    await link.soundGong();
+    expect(await link.stop()).toBe(true);
+    expect(missed()).toBe(0);
+    expect(kombi.lamps).toBeNull();
+    expect(heard.map((h) => h.control)).toHaveLength(11);
+    expect(link.sent.every((s) => s.outcome.kind === 'acknowledged')).toBe(true);
+  });
+
+  it('is not made to wait when it has been quiet for that long already', async () => {
+    const { link, heard } = await deafBehindItsAnswer(40);
+    await new Promise((r) => setTimeout(r, 200));
+    const asked = performance.now();
+    await link.readVin();
+    expect(performance.now() - asked).toBeLessThan(REST_MS);
+    expect(heard.at(-1)!.behind).toBeGreaterThanOrEqual(REST_MS);
   });
 });
 

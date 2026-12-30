@@ -102,6 +102,8 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
 
 /** Waits for the hook to stop being busy, as a reader waits for the lamp before answering. */
 async function whenIdle(h: { current: ReturnType<typeof useKombiLink> }) {
+  // An answer just given shows as busy only after the next render.
+  await settle();
   for (let t = 0; t < 400 && (h.current.busy || h.current.running); t++) await settle();
   await settle();
 }

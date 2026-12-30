@@ -145,6 +145,14 @@ export type KombiLinkOptions = {
 /** How often a click that met a held gate looks again. */
 const GATE_POLL_MS = 20;
 
+/**
+ * The quiet the cluster gets behind an answer before it is asked again. On a car (2026-12-30, KOMBI46R) it heard a
+ * fault read sent straight behind its answer to IDENT 0 times of 16, and 16 of 16 after 40 ms. The 0 to 40 ms that
+ * changed nothing (ds2-core, link.ts) were measured on the DME. Not measured for the other telegrams, nor for KOMBI46
+ * and KOMBIR40. It is counted from the end of the last exchange, so it costs nothing where a person or the app took that long anyway.
+ */
+export const REST_MS = 50;
+
 /** The heartbeat: onto the line as it is, and the line left as it is behind it. The next real operation clears it. */
 const AS_IT_IS: OwnSteps = { clear: 'after-a-failure', settle: 'never', clearAtEnd: false, source: 'packages/ds2-core/src/link.ts, exchangeInner' };
 
@@ -194,8 +202,7 @@ export class KombiLink {
       name: 'the cluster',
       address: KOMBI_ADDRESS,
       framing: ds2Framing,
-      // A rest between telegrams was measured on the car from 0 to 40 ms and changed nothing.
-      timing: { answerMs: this.timings.responseTimeoutMs, restMs: 0 },
+      timing: { answerMs: this.timings.responseTimeoutMs, restMs: REST_MS },
       judge: (asked, reply) => {
         const verdict = judge(asked, reply.body, (this.link?.openRequests(this.unmarked) ?? 0) > 0, this.identityBody);
         if (verdict === 'answer' && this.marker && toHex(this.marker.frame.subarray(2, -1)) === toHex(asked)) this.markerAnswered = true;
